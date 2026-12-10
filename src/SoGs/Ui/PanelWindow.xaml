@@ -1,0 +1,133 @@
+<Window x:Class="SoGs.Ui.PanelWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="392" MaxHeight="620" SizeToContent="Height"
+        WindowStyle="None" AllowsTransparency="True" ResizeMode="NoResize"
+        ShowInTaskbar="False" Topmost="True" ShowActivated="True"
+        Background="Transparent"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13.5"
+        TextOptions.TextFormattingMode="Display"
+        Foreground="{DynamicResource Text.Primary}">
+
+    <Window.Resources>
+        <Style x:Key="IconBtn" TargetType="Button">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="8" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Button.Hover}" />
+                                <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.72" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SmallActionBtn" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+            <Setter Property="Background" Value="{DynamicResource Button.Fill}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Badge.Stroke}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="7" Padding="{TemplateBinding Padding}"
+                                Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Button.Hover}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.75" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border x:Name="ShellBorder" CornerRadius="16"
+            Background="{DynamicResource Window.Tint}"
+            BorderBrush="{DynamicResource Window.Stroke}"
+            BorderThickness="1" ClipToBounds="True">
+        <Border.RenderTransform>
+            <TranslateTransform x:Name="ShellTranslate" Y="0" />
+        </Border.RenderTransform>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Top accent hairline glow -->
+            <Rectangle Grid.Row="0" Height="2" Fill="{DynamicResource TopGlow}" Opacity="0.85" />
+
+            <!-- Header -->
+            <DockPanel Grid.Row="1" Margin="16,12,12,10" LastChildFill="True">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button x:Name="RefreshBtn" Style="{StaticResource IconBtn}" Click="OnRefreshClick">
+                        <Path x:Name="RefreshGlyph" Width="15" Height="15" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Data="M21,12 A9,9 0 1,1 18.36,5.64 M21,3 L21,9 L15,9"
+                              RenderTransformOrigin="0.5,0.5">
+                            <Path.RenderTransform>
+                                <RotateTransform x:Name="RefreshSpin" Angle="0" />
+                            </Path.RenderTransform>
+                        </Path>
+                    </Button>
+                    <Button x:Name="SettingsBtn" Style="{StaticResource IconBtn}" Margin="4,0,0,0" Click="OnSettingsClick">
+                        <Path Width="15" Height="15" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Data="M4,21 L4,14 M4,10 L4,3 M12,21 L12,12 M12,8 L12,3 M20,21 L20,16 M20,12 L20,3 M1,14 L7,14 M9,8 L15,8 M17,16 L23,16" />
+                    </Button>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <ContentPresenter x:Name="LogoSlot" Width="22" Height="22" VerticalAlignment="Center" />
+                    <TextBlock Text="SoG's" FontSize="16" FontWeight="SemiBold" Margin="8,0,0,0"
+                               VerticalAlignment="Center" Foreground="{DynamicResource Text.Primary}" />
+                    <Ellipse Width="5" Height="5" Margin="5,2,0,0" VerticalAlignment="Center" Fill="{DynamicResource Accent}" />
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Devices Scroll Area -->
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          MaxHeight="480" Padding="12,0,12,8">
+                <StackPanel x:Name="CardsHost" />
+            </ScrollViewer>
+
+            <!-- Clean Footer -->
+            <Border Grid.Row="3" BorderBrush="{DynamicResource Divider}" BorderThickness="0,1,0,0" Padding="16,9">
+                <DockPanel>
+                    <TextBlock x:Name="LastReadText" FontSize="12" Foreground="{DynamicResource Text.Tertiary}" VerticalAlignment="Center" />
+                    <Ellipse DockPanel.Dock="Right" Width="6" Height="6" HorizontalAlignment="Right"
+                             VerticalAlignment="Center" Fill="{DynamicResource Accent}" Opacity="0.85" />
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

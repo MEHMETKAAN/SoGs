@@ -1,0 +1,230 @@
+using System.Windows;
+using System.Windows.Media;
+using Microsoft.Win32;
+using SoGs.Core;
+
+namespace SoGs.Ui;
+
+public enum SurfaceMode { Glass, System, Solid }
+
+public sealed record ThemePreset(string Id, string Hex, string GlowHex, string NameKey, string DescKey, string DarkGlassHex);
+
+public static class ThemeEngine
+{
+    public static readonly IReadOnlyList<ThemePreset> Presets = new[]
+    {
+        new ThemePreset("olympus",  "#F5BE41", "#E87E2A", "theme.olympus.name",  "theme.olympus.desc",  "#16110D"),
+        new ThemePreset("amethyst", "#B366FF", "#7C3AED", "theme.amethyst.name", "theme.amethyst.desc", "#120D1A"),
+        new ThemePreset("cyan",     "#38BDF8", "#0284C7", "theme.cyan.name",     "theme.cyan.desc",     "#0C121A"),
+        new ThemePreset("emerald",  "#34D399", "#059669", "theme.emerald.name",  "theme.emerald.desc",  "#0C1612"),
+        new ThemePreset("solar",    "#FF7A2F", "#DC2626", "theme.solar.name",    "theme.solar.desc",    "#180F0D"),
+        new ThemePreset("coral",    "#FB7185", "#E11D48", "theme.coral.name",    "theme.coral.desc",    "#180D12"),
+        new ThemePreset("cobalt",   "#60A5FA", "#3B82F6", "theme.cobalt.name",   "theme.cobalt.desc",   "#0D111B"),
+        new ThemePreset("amber",    "#FFC21F", "#D97706", "theme.amber.name",    "theme.amber.desc",    "#141210"),
+    };
+
+    public static SurfaceMode CurrentSurface { get; private set; } = SurfaceMode.Glass;
+    public static bool IsDark { get; private set; } = true;
+    public static bool TransparencyEnabled { get; private set; } = true;
+    public static bool BlurActive { get; private set; }
+    public static Color AccentColor { get; private set; } = ColorMath.FromHex("#F5BE41");
+    public static Color GlowColor { get; private set; } = ColorMath.FromHex("#E87E2A");
+
+    public static event Action? Changed;
+
+    public static Color ResolveAccent(Settings s, out Color glow, out Color darkTintBase)
+    {
+        if (string.Equals(s.ThemeId, "windows", StringComparison.OrdinalIgnoreCase))
+        {
+            var win = ReadWindowsAccent(IsDark);
+            glow = ColorMath.Darken(win, 0.25);
+            darkTintBase = BlendDarkGlassBase(win);
+            return win;
+        }
+        if (string.Equals(s.ThemeId, "custom", StringComparison.OrdinalIgnoreCase))
+        {
+            var custom = ColorMath.FromHex(s.CustomHex);
+            glow = ColorMath.Darken(custom, 0.28);
+            darkTintBase = BlendDarkGlassBase(custom);
+            return custom;
+        }
+
+        var preset = Presets.FirstOrDefault(p => p.Id.Equals(s.ThemeId, StringComparison.OrdinalIgnoreCase)) ?? Presets[0];
+        var baseCol = ColorMath.FromHex(preset.Hex);
+        glow = ColorMath.FromHex(preset.GlowHex);
+        darkTintBase = BlendDarkGlassBase(baseCol);
+        return baseCol;
+    }
+
+    private static Color BlendDarkGlassBase(Color accent)
+    {
+        // Rich obsidian backdrop subtly tinted by the active accent so all themes and custom colors transition seamlessly.
+        byte r = (byte)Math.Clamp(Math.Round(12 + accent.R * 0.055), 10, 32);
+        byte g = (byte)Math.Clamp(Math.Round(11 + accent.G * 0.045), 10, 30);
+        byte b = (byte)Math.Clamp(Math.Round(12 + accent.B * 0.055), 10, 32);
+        return Color.FromRgb(r, g, b);
+    }
+
+    public static Color ResolveBatteryColor(MergedDevice device, Settings settings, Color accent, bool isDark)
+    {
+        if (device.IsStaleCache)
+            return isDark ? Color.FromArgb(140, 255, 255, 255) : Color.FromArgb(140, 0, 0, 0);
+
+        if (device.Reading.IsLow(device.EffectiveLowThreshold(settings.LowBatteryThreshold)))
+            return isDark ? Color.FromRgb(0xFF, 0x6B, 0x7A) : Color.FromRgb(0xC4, 0x2B, 0x1C);
+
+        if (device.Reading.IsFull)
+            return isDark ? Color.FromRgb(0x9E, 0xE3, 0x6B) : Color.FromRgb(0x3B, 0x7A, 0x1E);
+
+        if (string.Equals(settings.ColorMode, "dynamic", StringComparison.OrdinalIgnoreCase))
+        {
+            int pct = device.Reading.DisplayFractionPercent();
+            if (pct >= 70) return isDark ? Color.FromRgb(0x4A, 0xDE, 0x80) : Color.FromRgb(0x16, 0xA3, 0x4A);
+            if (pct >= 30) return isDark ? Color.FromRgb(0xFB, 0xBF, 0x24) : Color.FromRgb(0xD9, 0x77, 0x06);
+            return isDark ? Color.FromRgb(0xFF, 0x6B, 0x7A) : Color.FromRgb(0xC4, 0x2B, 0x1C);
+        }
+
+        return accent;
+    }
+
+    internal static byte ComputeGlassTintAlpha(int glassOpacityPct, bool blurActive, bool isDark)
+    {
+        // Always let GlassOpacity (20..95%) smoothly control translucency whether blur is on or off.
+        _ = blurActive;
+        _ = isDark;
+        return (byte)Math.Round(Math.Clamp(glassOpacityPct, 20, 95) * 2.55);
+    }
+
+    public static void Apply(Settings s)
+    {
+        IsDark = ReadDword(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 0) != 1;
+        TransparencyEnabled = ReadDword(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", 1) == 1;
+
+        var requested = s.Surface switch
+        {
+            "system" => SurfaceMode.System,
+            "solid" => SurfaceMode.Solid,
+            _ => SurfaceMode.Glass,
+        };
+        CurrentSurface = requested == SurfaceMode.System && !TransparencyEnabled ? SurfaceMode.Solid : requested;
+        // System (Mica-like ambient tint on layered WPF windows) also activates the subtle HostBackdropBrush underlay.
+        BlurActive = TransparencyEnabled && (CurrentSurface == SurfaceMode.System || (CurrentSurface == SurfaceMode.Glass && s.GlassBlur));
+
+        AccentColor = ResolveAccent(s, out var glow, out var darkTintBase);
+        GlowColor = glow;
+
+        var res = Application.Current?.Resources;
+        if (res is null)
+        {
+            Changed?.Invoke();
+            return;
+        }
+
+        byte glassAlpha = ComputeGlassTintAlpha(s.GlassOpacity, BlurActive, IsDark);
+
+        Color winTint = CurrentSurface switch
+        {
+            SurfaceMode.Glass => IsDark
+                ? ColorMath.WithAlpha(darkTintBase, glassAlpha)
+                : Color.FromArgb(glassAlpha, 248, 248, 250),
+            SurfaceMode.System => IsDark ? Color.FromArgb(204, 28, 28, 34) : Color.FromArgb(214, 244, 244, 248),
+            _ => IsDark ? Color.FromRgb(22, 20, 24) : Color.FromRgb(245, 245, 247),
+        };
+
+        SetBrush(res, "Window.Tint", winTint);
+        SetBrush(res, "Window.SolidBg", IsDark ? Color.FromRgb(20, 18, 23) : Color.FromRgb(246, 246, 248));
+        SetBrush(res, "Window.Stroke", IsDark ? ColorMath.WithAlpha(AccentColor, 58) : Color.FromArgb(32, 0, 0, 0));
+        SetBrush(res, "Card.Fill", IsDark ? Color.FromArgb(16, 255, 255, 255) : Color.FromArgb(205, 255, 255, 255));
+        SetBrush(res, "Card.FillHover", IsDark ? Color.FromArgb(28, 255, 255, 255) : Color.FromArgb(240, 255, 255, 255));
+        SetBrush(res, "Card.Stroke", IsDark ? Color.FromArgb(22, 255, 255, 255) : Color.FromArgb(22, 0, 0, 0));
+        SetBrush(res, "Tile.Fill", IsDark ? ColorMath.WithAlpha(AccentColor, 34) : ColorMath.WithAlpha(AccentColor, 28));
+        SetBrush(res, "Tile.Stroke", IsDark ? ColorMath.WithAlpha(AccentColor, 72) : ColorMath.WithAlpha(AccentColor, 64));
+        SetBrush(res, "Badge.Fill", IsDark ? Color.FromArgb(18, 255, 255, 255) : Color.FromArgb(14, 0, 0, 0));
+        SetBrush(res, "Badge.Stroke", IsDark ? Color.FromArgb(32, 255, 255, 255) : Color.FromArgb(26, 0, 0, 0));
+        SetBrush(res, "Text.Primary", IsDark ? Color.FromRgb(255, 255, 255) : Color.FromRgb(22, 22, 26));
+        SetBrush(res, "Text.Secondary", IsDark ? Color.FromArgb(200, 255, 255, 255) : Color.FromArgb(185, 0, 0, 0));
+        SetBrush(res, "Text.Tertiary", IsDark ? Color.FromArgb(145, 255, 255, 255) : Color.FromArgb(135, 0, 0, 0));
+        SetBrush(res, "Divider", IsDark ? Color.FromArgb(24, 255, 255, 255) : Color.FromArgb(20, 0, 0, 0));
+        SetBrush(res, "Level.Track", IsDark ? Color.FromArgb(30, 255, 255, 255) : Color.FromArgb(26, 0, 0, 0));
+        SetBrush(res, "Level.Alert", IsDark ? Color.FromRgb(0xFF, 0x6B, 0x7A) : Color.FromRgb(0xC4, 0x2B, 0x1C));
+        SetBrush(res, "Level.Full", IsDark ? Color.FromRgb(0x9E, 0xE3, 0x6B) : Color.FromRgb(0x3B, 0x7A, 0x1E));
+        SetBrush(res, "Button.Fill", IsDark ? Color.FromArgb(20, 255, 255, 255) : Color.FromArgb(180, 255, 255, 255));
+        SetBrush(res, "Button.Hover", IsDark ? Color.FromArgb(36, 255, 255, 255) : Color.FromArgb(230, 240, 240, 244));
+        SetBrush(res, "Accent", AccentColor);
+        SetBrush(res, "Accent.Soft", ColorMath.WithAlpha(AccentColor, IsDark ? (byte)42 : (byte)32));
+        SetBrush(res, "Accent.Text", IsDark ? AccentColor : ColorMath.Darken(AccentColor, 0.30));
+        SetBrush(res, "Accent.Foreground", IsLightColor(AccentColor) ? Color.FromRgb(20, 18, 16) : Colors.White);
+
+        var topGlow = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0),
+            EndPoint = new Point(1, 0),
+        };
+        topGlow.GradientStops.Add(new GradientStop(ColorMath.WithAlpha(AccentColor, 0), 0));
+        topGlow.GradientStops.Add(new GradientStop(AccentColor, 0.5));
+        topGlow.GradientStops.Add(new GradientStop(ColorMath.WithAlpha(AccentColor, 0), 1));
+        topGlow.Freeze();
+        res["TopGlow"] = topGlow;
+
+        var ember = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
+        ember.GradientStops.Add(new GradientStop(ColorMath.Lighten(AccentColor, 0.36), 0));
+        ember.GradientStops.Add(new GradientStop(AccentColor, 1));
+        ember.Freeze();
+        res["Accent.Ember"] = ember;
+
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Fast-path update for dragging the Glass Opacity slider at 60 FPS without rebuilding visual trees.
+    /// </summary>
+    public static void ApplyGlassOpacityOnly(Settings s)
+    {
+        var res = Application.Current?.Resources;
+        if (res is null || CurrentSurface != SurfaceMode.Glass) return;
+
+        ResolveAccent(s, out _, out var darkTintBase);
+        byte glassAlpha = ComputeGlassTintAlpha(s.GlassOpacity, BlurActive, IsDark);
+        Color winTint = IsDark
+            ? ColorMath.WithAlpha(darkTintBase, glassAlpha)
+            : Color.FromArgb(glassAlpha, 248, 248, 250);
+        SetBrush(res, "Window.Tint", winTint);
+    }
+
+    private static void SetBrush(ResourceDictionary res, string key, Color color)
+    {
+        var b = new SolidColorBrush(color);
+        b.Freeze();
+        res[key] = b;
+    }
+
+    private static bool IsLightColor(Color c) => (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) > 155;
+
+    private static int ReadDword(string subKey, string valueName, int fallback)
+    {
+        try
+        {
+            using var k = Registry.CurrentUser.OpenSubKey(subKey);
+            return k?.GetValue(valueName) is int v ? v : fallback;
+        }
+        catch { return fallback; }
+    }
+
+    internal static Color ReadWindowsAccent(bool isDark)
+    {
+        try
+        {
+            using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\DWM");
+            if (k?.GetValue("AccentColor") is int abgr)
+            {
+                byte r = (byte)(abgr & 0xFF);
+                byte g = (byte)((abgr >> 8) & 0xFF);
+                byte b = (byte)((abgr >> 16) & 0xFF);
+                var c = Color.FromRgb(r, g, b);
+                return isDark ? ColorMath.Lighten(c, 0.20) : c;
+            }
+        }
+        catch { }
+        return ColorMath.FromHex("#60A5FA");
+    }
+}

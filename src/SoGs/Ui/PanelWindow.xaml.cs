@@ -1,0 +1,697 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Shapes;
+using SoGs.Core;
+
+namespace SoGs.Ui;
+
+public partial class PanelWindow : Window
+{
+    private readonly Settings _settings;
+    private readonly Func<HistoryStore> _historyProvider;
+    private IReadOnlyList<MergedDevice> _devices = Array.Empty<MergedDevice>();
+    private DateTime? _lastReadUtc;
+    private string? _expandedKey;
+    private string? _pendingFocusRenameKey;
+    private BlurUnderlay? _blur;
+    private bool _suppressDeactivate;
+
+    public event Action? RefreshRequested;
+    public event Action? SettingsRequested;
+    public event Action? DeviceSettingsChanged;
+    public event Action<string>? DeviceHidden;
+    public event Action? PanelShown;
+
+    public PanelWindow(Settings settings, Func<HistoryStore> historyProvider)
+    {
+        _settings = settings;
+        _historyProvider = historyProvider;
+        InitializeComponent();
+
+        SourceInitialized += (_, _) =>
+        {
+            NativeWindow.ApplyToolWindowStyle(this, noActivate: false);
+            _blur = BlurUnderlay.Attach(this);
+            SyncChrome();
+        };
+        SizeChanged += (_, _) =>
+        {
+            if (IsVisible) PositionBottomRight();
+            _blur?.Sync();
+        };
+        Deactivated += (_, _) =>
+        {
+            if (!_suppressDeactivate && IsVisible)
+                HideFlyout();
+        };
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                HideFlyout();
+                e.Handled = true;
+            }
+        };
+        ThemeEngine.Changed += () => Dispatcher.Invoke(RefreshVisuals);
+
+        RefreshVisuals();
+    }
+
+    public void UpdateDevices(IReadOnlyList<MergedDevice> devices, DateTime? lastReadUtc)
+    {
+        _devices = devices;
+        _lastReadUtc = lastReadUtc;
+        if (Dispatcher.CheckAccess())
+            RenderCards();
+        else
+            Dispatcher.Invoke(RenderCards);
+    }
+
+    public void ShowFlyout()
+    {
+        RefreshVisuals();
+        RenderCards();
+        UpdateLayout();
+        PositionBottomRight();
+
+        Opacity = 0;
+        ShellTranslate.Y = 10;
+        Show();
+        Activate();
+        PositionBottomRight();
+        SyncChrome();
+
+        var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(170))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        };
+        var slide = new DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(190))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        };
+        BeginAnimation(OpacityProperty, fade);
+        ShellTranslate.BeginAnimation(TranslateTransform.YProperty, slide);
+
+        PanelShown?.Invoke();
+    }
+
+    public void HideFlyout()
+    {
+        _suppressDeactivate = false;
+        if (!IsVisible) return;
+        Hide();
+        _blur?.Sync();
+    }
+
+    public void ToggleFlyout()
+    {
+        if (IsVisible) HideFlyout();
+        else ShowFlyout();
+    }
+
+    public void RefreshVisuals()
+    {
+        LogoSlot.Content = Logos.Create(_settings.Logo, 22, ThemeEngine.AccentColor);
+        RefreshBtn.ToolTip = L.T("action.refresh");
+        SettingsBtn.ToolTip = L.T("action.settings");
+        SyncChrome();
+        RenderCards();
+    }
+
+    private void SyncChrome()
+    {
+        NativeWindow.ApplyDwmChrome(this, ThemeEngine.IsDark, ThemeEngine.CurrentSurface);
+        double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        _blur?.Update(16.0 * dpi, ThemeEngine.BlurActive ? 1.0 : 0.0);
+    }
+
+    private void PositionBottomRight()
+    {
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var wa = SystemParameters.WorkArea;
+        double h = ActualHeight > 20 ? ActualHeight : 320;
+        double w = ActualWidth > 20 ? ActualWidth : Width;
+        var pt = PlacementMath.PlaceFlyout(wa, w, h, margin: 12);
+        Left = pt.X;
+        Top = pt.Y;
+        _ = dpi;
+    }
+
+    private void RenderCards()
+    {
+        // Avoid wiping an active inline rename TextBox mid-typing during a background refresh.
+        if (Keyboard.FocusedElement is TextBox tb && tb.IsDescendantOf(CardsHost))
+            return;
+
+        _suppressDeactivate = false;
+        CardsHost.Children.Clear();
+
+        LastReadText.Text = _lastReadUtc.HasValue
+            ? L.F("panel.lastReading", _lastReadUtc.Value.ToLocalTime().ToString("HH:mm"))
+            : L.T("panel.neverRead");
+
+        if (_devices.Count == 0)
+        {
+            CardsHost.Children.Add(BuildEmptyState());
+            return;
+        }
+
+        var history = _historyProvider();
+        var now = DateTime.UtcNow;
+
+        foreach (var d in _devices)
+            CardsHost.Children.Add(BuildDeviceCard(d, history, now));
+    }
+
+    private UIElement BuildEmptyState()
+    {
+        var stack = new StackPanel { Margin = new Thickness(8, 28, 8, 28), HorizontalAlignment = HorizontalAlignment.Center };
+        stack.Children.Add(new TextBlock
+        {
+            Text = L.T("panel.emptyTitle"),
+            FontSize = 14,
+            FontWeight = FontWeights.SemiBold,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Foreground = (Brush)FindResource("Text.Primary"),
+        });
+        stack.Children.Add(new TextBlock
+        {
+            Text = L.T("panel.emptyBody"),
+            FontSize = 12,
+            Margin = new Thickness(0, 6, 0, 0),
+            TextAlignment = TextAlignment.Center,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = (Brush)FindResource("Text.Tertiary"),
+        });
+        return stack;
+    }
+
+    private UIElement BuildDeviceCard(MergedDevice d, HistoryStore history, DateTime now)
+    {
+        bool expanded = string.Equals(_expandedKey, d.CanonicalKey, StringComparison.OrdinalIgnoreCase);
+        bool isLow = !d.IsStaleCache && d.Reading.IsLow(d.EffectiveLowThreshold(_settings.LowBatteryThreshold));
+        Color barColor = ThemeEngine.ResolveBatteryColor(d, _settings, ThemeEngine.AccentColor, ThemeEngine.IsDark);
+
+        var cardBorder = new Border
+        {
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(12, 11, 12, 11),
+            Margin = new Thickness(0, 0, 0, 9),
+            Background = (Brush)FindResource("Card.Fill"),
+            BorderThickness = new Thickness(1),
+            BorderBrush = isLow
+                ? new SolidColorBrush(ColorMath.WithAlpha(barColor, 110))
+                : (Brush)FindResource("Card.Stroke"),
+            Opacity = d.IsStaleCache ? 0.68 : 1.0,
+        };
+
+        var root = new StackPanel();
+        cardBorder.Child = root;
+
+        // Clickable header region toggles sparkline + quick editor
+        var headerArea = new Grid { Cursor = Cursors.Hand, Background = Brushes.Transparent };
+        headerArea.MouseLeftButtonUp += (_, e) =>
+        {
+            _expandedKey = expanded ? null : d.CanonicalKey;
+            RenderCards();
+            e.Handled = true;
+        };
+
+        headerArea.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        headerArea.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        headerArea.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        // Device Icon Tile
+        var tile = new Border
+        {
+            Width = 36,
+            Height = 36,
+            CornerRadius = new CornerRadius(9),
+            Margin = new Thickness(0, 0, 11, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = new SolidColorBrush(ColorMath.WithAlpha(barColor, d.IsStaleCache ? (byte)22 : (byte)36)),
+            BorderBrush = new SolidColorBrush(ColorMath.WithAlpha(barColor, d.IsStaleCache ? (byte)45 : (byte)75)),
+            BorderThickness = new Thickness(1),
+            Child = DeviceIcons.CreateDeviceIcon(d.Kind, 18, (Brush)FindResource("Text.Primary")),
+        };
+        Grid.SetColumn(tile, 0);
+        headerArea.Children.Add(tile);
+
+        // Name + Meta row
+        var infoStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
+        if (d.IsPinned)
+        {
+            titleRow.Children.Add(new TextBlock
+            {
+                Text = "★ ",
+                FontSize = 11.5,
+                Foreground = (Brush)FindResource("Accent.Text"),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+        }
+        titleRow.Children.Add(new TextBlock
+        {
+            Text = d.DisplayName,
+            FontSize = 13.5,
+            FontWeight = FontWeights.Medium,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Foreground = (Brush)FindResource("Text.Primary"),
+        });
+        infoStack.Children.Add(titleRow);
+
+        var samples = d.Reading.Percent.HasValue ? history.GetLast24Hours(d.CanonicalKey, now) : Array.Empty<HistorySample>();
+        var eta = !d.IsStaleCache ? EtaCalculator.Estimate(samples, now) : null;
+        infoStack.Children.Add(BuildMetaRow(d, barColor, eta, now));
+
+        Grid.SetColumn(infoStack, 1);
+        headerArea.Children.Add(infoStack);
+
+        // Percentage / Level Readout
+        var pctPanel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(8, 0, 0, 0),
+        };
+        if (d.Reading.Percent.HasValue)
+        {
+            pctPanel.Children.Add(new TextBlock
+            {
+                Text = d.Reading.Percent.Value.ToString(),
+                FontSize = 19,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = isLow ? new SolidColorBrush(barColor) : (Brush)FindResource("Text.Primary"),
+            });
+            pctPanel.Children.Add(new TextBlock
+            {
+                Text = "%",
+                FontSize = 12,
+                Margin = new Thickness(1, 5, 0, 0),
+                Foreground = (Brush)FindResource("Text.Tertiary"),
+            });
+        }
+        else if (d.Reading.Coarse.HasValue)
+        {
+            pctPanel.Children.Add(new TextBlock
+            {
+                Text = L.CoarseLabel(d.Reading.Coarse.Value),
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = isLow ? new SolidColorBrush(barColor) : (Brush)FindResource("Text.Primary"),
+            });
+        }
+        else if (d.Reading.Kind == ReadingKind.WiredNoBattery)
+        {
+            pctPanel.Children.Add(new TextBlock
+            {
+                Text = d.SecondaryNote ?? L.T("status.wired"),
+                FontSize = 13,
+                FontWeight = FontWeights.Medium,
+                Foreground = (Brush)FindResource("Text.Secondary"),
+            });
+        }
+        Grid.SetColumn(pctPanel, 2);
+        headerArea.Children.Add(pctPanel);
+
+        root.Children.Add(headerArea);
+
+        // Battery Progress Bar
+        if (d.Reading.HasLevel)
+        {
+            var barTrack = new Grid { Height = 6, Margin = new Thickness(0, 10, 0, 0) };
+            barTrack.Children.Add(new Border
+            {
+                CornerRadius = new CornerRadius(3),
+                Background = (Brush)FindResource("Level.Track"),
+            });
+
+            double frac = Math.Clamp(d.Reading.DisplayFractionPercent() / 100.0, 0.04, 1.0);
+            var fillGrad = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
+            fillGrad.GradientStops.Add(new GradientStop(ColorMath.Lighten(barColor, 0.34), 0));
+            fillGrad.GradientStops.Add(new GradientStop(barColor, 1));
+            fillGrad.Freeze();
+
+            var fillGrid = new Grid();
+            fillGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(frac, GridUnitType.Star) });
+            fillGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.0001, 1.0 - frac), GridUnitType.Star) });
+            var fillBar = new Border { CornerRadius = new CornerRadius(3), Background = fillGrad };
+            Grid.SetColumn(fillBar, 0);
+            fillGrid.Children.Add(fillBar);
+            barTrack.Children.Add(fillGrid);
+            root.Children.Add(barTrack);
+        }
+
+        // Expandable 24h Sparkline + Quick Per-Device Personalization
+        if (expanded)
+        {
+            root.Children.Add(BuildExpandedDetails(d, samples, barColor));
+        }
+
+        cardBorder.ContextMenu = BuildCardContextMenu(d);
+        cardBorder.MouseEnter += (_, _) => cardBorder.Background = (Brush)FindResource("Card.FillHover");
+        cardBorder.MouseLeave += (_, _) => cardBorder.Background = (Brush)FindResource("Card.Fill");
+
+        return cardBorder;
+    }
+
+    private ContextMenu BuildCardContextMenu(MergedDevice d)
+    {
+        var menu = new ContextMenu
+        {
+            Style = (Style)FindResource("FluentContextMenu"),
+        };
+        menu.Opened += (_, _) => _suppressDeactivate = true;
+        menu.Closed += (_, _) => _suppressDeactivate = false;
+
+        var itemStyle = (Style)FindResource("FluentMenuItem");
+
+        var miPin = new MenuItem { Header = d.IsPinned ? L.T("action.unpin") : L.T("action.pin"), Style = itemStyle };
+        miPin.Click += (_, _) =>
+        {
+            var ov = GetOrCreateOverride(d.CanonicalKey);
+            ov.Pinned = !ov.Pinned;
+            _settings.Save();
+            DeviceSettingsChanged?.Invoke();
+        };
+
+        var miRename = new MenuItem { Header = L.T("action.rename"), Style = itemStyle };
+        miRename.Click += (_, _) =>
+        {
+            _expandedKey = d.CanonicalKey;
+            _pendingFocusRenameKey = d.CanonicalKey;
+            RenderCards();
+        };
+
+        var miHide = new MenuItem { Header = L.T("action.hide"), Style = itemStyle };
+        miHide.Click += (_, _) =>
+        {
+            if (string.Equals(_expandedKey, d.CanonicalKey, StringComparison.OrdinalIgnoreCase))
+                _expandedKey = null;
+            DeviceHidden?.Invoke(d.CanonicalKey);
+        };
+
+        var miRefresh = new MenuItem { Header = L.T("action.refresh"), Style = itemStyle };
+        miRefresh.Click += (_, _) => RefreshRequested?.Invoke();
+
+        menu.Items.Add(miPin);
+        menu.Items.Add(miRename);
+        menu.Items.Add(miHide);
+        menu.Items.Add(new Separator { Style = (Style)FindResource("FluentMenuSeparator") });
+        menu.Items.Add(miRefresh);
+        return menu;
+    }
+
+    private UIElement BuildMetaRow(MergedDevice d, Color barColor, EtaResult? eta, DateTime now)
+    {
+        bool usePill = string.Equals(_settings.BadgeStyle, "pill", StringComparison.OrdinalIgnoreCase);
+        string connText = L.ConnectionLabel(d.Reading.Connection);
+        string? statusText = GetMeaningfulStatus(d, now);
+        string? etaText = eta is not null ? L.FormatEta(eta) : null;
+
+        var wrap = new WrapPanel { Margin = new Thickness(0, 4, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+
+        if (usePill)
+        {
+            wrap.Children.Add(BuildPill(connText, DeviceIcons.CreateConnectionIcon(d.Reading.Connection, 10, (Brush)FindResource("Text.Secondary")),
+                d.Reading.IsCharging ? ColorMath.WithAlpha(barColor, 90) : (Color?)null));
+
+            if (!string.IsNullOrEmpty(statusText))
+            {
+                var dot = new Ellipse { Width = 6, Height = 6, Fill = new SolidColorBrush(barColor), Margin = new Thickness(0, 0, 5, 0) };
+                wrap.Children.Add(BuildPill(statusText, dot, ColorMath.WithAlpha(barColor, 95)));
+            }
+
+            if (!string.IsNullOrEmpty(etaText))
+            {
+                wrap.Children.Add(new TextBlock
+                {
+                    Text = etaText,
+                    FontSize = 11.5,
+                    Margin = new Thickness(2, 2, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Foreground = (Brush)FindResource("Text.Tertiary"),
+                });
+            }
+        }
+        else
+        {
+            var parts = new List<string> { connText };
+            if (!string.IsNullOrEmpty(statusText)) parts.Add(statusText);
+            if (!string.IsNullOrEmpty(etaText)) parts.Add(etaText);
+            wrap.Children.Add(new TextBlock
+            {
+                Text = string.Join(" · ", parts),
+                FontSize = 12,
+                Foreground = (Brush)FindResource("Text.Tertiary"),
+            });
+        }
+
+        return wrap;
+    }
+
+    private Border BuildPill(string text, UIElement? icon, Color? accentBorder)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        if (icon is not null)
+        {
+            if (icon is FrameworkElement fe && fe.Margin == new Thickness(0))
+                fe.Margin = new Thickness(0, 0, 5, 0);
+            row.Children.Add(icon);
+        }
+        row.Children.Add(new TextBlock
+        {
+            Text = text,
+            FontSize = 11.5,
+            FontWeight = FontWeights.Medium,
+            Foreground = (Brush)FindResource("Text.Secondary"),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+
+        // CornerRadius="10" (half of ~20px height) gives crisp straight pill edges + circular ends (unlike 99 which squishes into an oval in WPF).
+        return new Border
+        {
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(8, 2.5, 9, 2.5),
+            Margin = new Thickness(0, 0, 6, 2),
+            Background = (Brush)FindResource("Badge.Fill"),
+            BorderBrush = accentBorder.HasValue ? new SolidColorBrush(accentBorder.Value) : (Brush)FindResource("Badge.Stroke"),
+            BorderThickness = new Thickness(1),
+            Child = row,
+        };
+    }
+
+    private string? GetMeaningfulStatus(MergedDevice d, DateTime now)
+    {
+        if (d.IsStaleCache)
+            return d.LastSeenUtc > DateTime.MinValue ? L.FormatAge(now - d.LastSeenUtc) : L.T("panel.offlineCached");
+        if (d.Reading.IsFull)
+            return L.T("status.full");
+        if (d.Reading.IsCharging)
+            return L.T("status.charging");
+        if (d.Reading.IsLow(d.EffectiveLowThreshold(_settings.LowBatteryThreshold)))
+            return L.T("status.low");
+        return null;
+    }
+
+    private UIElement BuildExpandedDetails(MergedDevice d, IReadOnlyList<HistorySample> samples, Color barColor)
+    {
+        var container = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+        container.Children.Add(new Border { Height = 1, Background = (Brush)FindResource("Divider"), Margin = new Thickness(0, 0, 0, 8) });
+
+        // 24h Sparkline (exact % devices only)
+        if (d.Reading.Percent.HasValue)
+        {
+            container.Children.Add(new TextBlock
+            {
+                Text = L.T("history.title"),
+                FontSize = 12,
+                Foreground = (Brush)FindResource("Text.Tertiary"),
+                Margin = new Thickness(0, 0, 0, 4),
+            });
+
+            if (samples.Count >= 2)
+            {
+                container.Children.Add(new SparklineControl
+                {
+                    Samples = samples,
+                    StrokeColor = barColor,
+                    Height = 68,
+                    Margin = new Thickness(0, 0, 0, 8),
+                });
+            }
+            else
+            {
+                container.Children.Add(new TextBlock
+                {
+                    Text = L.T("history.empty"),
+                    FontSize = 11.5,
+                    Margin = new Thickness(0, 2, 0, 10),
+                    Foreground = (Brush)FindResource("Text.Tertiary"),
+                });
+            }
+        }
+
+        // Rename Row
+        var renameGrid = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+        renameGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        renameGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var nameBox = new TextBox
+        {
+            Text = d.DisplayName,
+            FontSize = 12,
+            Style = (Style)FindResource("RoundedTextBox"),
+        };
+
+        if (string.Equals(_pendingFocusRenameKey, d.CanonicalKey, StringComparison.OrdinalIgnoreCase))
+        {
+            _pendingFocusRenameKey = null;
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () =>
+            {
+                nameBox.Focus();
+                nameBox.SelectAll();
+            });
+        }
+
+        void CommitRename()
+        {
+            var ov = GetOrCreateOverride(d.CanonicalKey);
+            string trimmed = nameBox.Text.Trim();
+            ov.CustomName = string.IsNullOrEmpty(trimmed) || trimmed.Equals(d.DefaultName, StringComparison.OrdinalIgnoreCase)
+                ? null
+                : trimmed;
+            _settings.Save();
+            Keyboard.ClearFocus();
+            DeviceSettingsChanged?.Invoke();
+        }
+
+        nameBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                CommitRename();
+                e.Handled = true;
+            }
+        };
+
+        var saveNameBtn = new Button
+        {
+            Content = L.T("action.save"),
+            Style = (Style)FindResource("SmallActionBtn"),
+            Margin = new Thickness(6, 0, 0, 0),
+        };
+        saveNameBtn.Click += (_, _) => CommitRename();
+
+        Grid.SetColumn(nameBox, 0);
+        Grid.SetColumn(saveNameBtn, 1);
+        renameGrid.Children.Add(nameBox);
+        renameGrid.Children.Add(saveNameBtn);
+        container.Children.Add(renameGrid);
+
+        // Quick Actions Row: Threshold selector + Pin + Hide
+        var actionsRow = new DockPanel { LastChildFill = false };
+
+        var thresholdCombo = new ComboBox
+        {
+            FontSize = 12,
+            MinWidth = 122,
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = L.T("panel.lowAlertLabel"),
+            Style = (Style)FindResource("FluentComboBox"),
+        };
+        thresholdCombo.DropDownOpened += (_, _) => _suppressDeactivate = true;
+        thresholdCombo.DropDownClosed += (_, _) => _suppressDeactivate = false;
+
+        var choices = new (int? Val, string Label)[]
+        {
+            (null, L.F("panel.useGlobal", _settings.LowBatteryThreshold)),
+            (5, L.FormatPercent(5)),
+            (10, L.FormatPercent(10)),
+            (15, L.FormatPercent(15)),
+            (20, L.FormatPercent(20)),
+            (25, L.FormatPercent(25)),
+            (30, L.FormatPercent(30)),
+            (40, L.FormatPercent(40)),
+            (50, L.FormatPercent(50)),
+        };
+        int selectedIdx = 0;
+        for (int i = 0; i < choices.Length; i++)
+        {
+            thresholdCombo.Items.Add(choices[i].Label);
+            if (choices[i].Val == d.CustomLowThreshold) selectedIdx = i;
+        }
+        thresholdCombo.SelectedIndex = selectedIdx;
+        thresholdCombo.SelectionChanged += (_, _) =>
+        {
+            if (thresholdCombo.SelectedIndex < 0) return;
+            var ov = GetOrCreateOverride(d.CanonicalKey);
+            ov.LowBatteryThreshold = choices[thresholdCombo.SelectedIndex].Val;
+            _settings.Save();
+            DeviceSettingsChanged?.Invoke();
+        };
+        DockPanel.SetDock(thresholdCombo, Dock.Left);
+        actionsRow.Children.Add(thresholdCombo);
+
+        var hideBtn = new Button
+        {
+            Content = L.T("action.hide"),
+            Style = (Style)FindResource("SmallActionBtn"),
+            Margin = new Thickness(6, 0, 0, 0),
+        };
+        hideBtn.Click += (_, _) =>
+        {
+            _expandedKey = null;
+            DeviceHidden?.Invoke(d.CanonicalKey);
+        };
+        DockPanel.SetDock(hideBtn, Dock.Right);
+        actionsRow.Children.Add(hideBtn);
+
+        var pinBtn = new Button
+        {
+            Content = d.IsPinned ? L.T("action.unpin") : L.T("action.pin"),
+            Style = (Style)FindResource("SmallActionBtn"),
+        };
+        pinBtn.Click += (_, _) =>
+        {
+            var ov = GetOrCreateOverride(d.CanonicalKey);
+            ov.Pinned = !ov.Pinned;
+            _settings.Save();
+            DeviceSettingsChanged?.Invoke();
+        };
+        DockPanel.SetDock(pinBtn, Dock.Right);
+        actionsRow.Children.Add(pinBtn);
+
+        container.Children.Add(actionsRow);
+        return container;
+    }
+
+    private DeviceOverride GetOrCreateOverride(string canonicalKey)
+    {
+        if (!_settings.Devices.TryGetValue(canonicalKey, out var ov) || ov is null)
+        {
+            ov = new DeviceOverride();
+            _settings.Devices[canonicalKey] = ov;
+        }
+        return ov;
+    }
+
+    private void OnRefreshClick(object sender, RoutedEventArgs e)
+    {
+        var spin = new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(480))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        };
+        RefreshSpin.BeginAnimation(RotateTransform.AngleProperty, spin);
+        RefreshRequested?.Invoke();
+    }
+
+    private void OnSettingsClick(object sender, RoutedEventArgs e)
+    {
+        HideFlyout();
+        SettingsRequested?.Invoke();
+    }
+}
