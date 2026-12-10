@@ -1,0 +1,26 @@
+name: 🐞 Hata Bildirimi (Bug Report)
+description: Beklenmeyen bir davranış veya hata bildir.
+title: "[Hata] "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: SoG's Sürümü ve Paket Türü
+      placeholder: "Örn: v1.0.0 Portable"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Ne oldu?
+      placeholder: "Yaşadığın sorunu ve nasıl tekrarlandığını kısaca anlat."
+    validations:
+      required: true
+
+  - type: textarea
+    id: devices
+    attributes:
+      label: Kullandığın Cihazlar (İsteğe bağlı)
+      placeholder: "Örn: Aerox 3 Wireless (Dongle), DualSense (Bluetooth)"

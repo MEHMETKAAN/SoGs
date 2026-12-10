@@ -1,0 +1,41 @@
+name: 🎧 Yeni Cihaz Desteği İsteği (New Device Request)
+description: Özel 2.4 GHz USB alıcılı yeni bir cihazın SoG's uygulamasına eklenmesini iste.
+title: "[Cihaz] "
+labels: ["device-support"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Yeni bir cihaz eklenebilmesi için uygulamadaki **Ayarlar → Genel → Bağlı cihaz kimliklerini kopyala** butonunu kullanıp çıktıyı aşağıya yapıştırabilirsin. *(Hiçbir kişisel bilgi veya ham MAC adresi içermez.)*
+
+  - type: input
+    id: device_name
+    attributes:
+      label: Cihaz Marka ve Modeli
+      placeholder: "Örn: Logitech G Pro X Superlight 2 / Razer Viper V3 Pro"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: connection
+    attributes:
+      label: Nasıl bağlıyorsun?
+      options:
+        - label: 2.4 GHz USB Dongle
+        - label: USB Kablo
+        - label: Bluetooth
+
+  - type: textarea
+    id: hardware_ids
+    attributes:
+      label: Bağlı Cihaz Kimlik Özeti (Ayarlar → Genel → Kopyala)
+      placeholder: "=== SoG's Connected Hardware IDs (Offline) === ..."
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Ek Notlar (İsteğe bağlı)
+      placeholder: "Kendi uygulamasında pil yüzdesi kaç görünüyordu, şarjdayken ne oluyor vb."
