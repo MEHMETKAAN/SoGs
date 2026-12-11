@@ -1,12 +1,12 @@
 name: 🎧 Yeni Cihaz Desteği İsteği (New Device Request)
-description: Özel 2.4 GHz USB alıcılı yeni bir cihazın SoG's uygulamasına eklenmesini iste.
+description: Henüz desteklenmeyen bir kablosuz cihazın SoG's uygulamasına eklenmesini iste.
 title: "[Cihaz] "
 labels: ["device-support"]
 body:
   - type: markdown
     attributes:
       value: |
-        Yeni bir cihaz eklenebilmesi için uygulamadaki **Ayarlar → Genel → Bağlı cihaz kimliklerini kopyala** butonunu kullanıp çıktıyı aşağıya yapıştırabilirsin. *(Hiçbir kişisel bilgi veya ham MAC adresi içermez.)*
+        Yeni bir cihaz eklenebilmesi için uygulamadaki **Ayarlar → Genel → Gelişmiş → Cihaz bildir** sihirbazını kullanıp oluşturulan raporu aşağıya yapıştırabilirsin *(30 saniye pasif dinleme yapar; seri no, MAC, bilgisayar ve kullanıcı adını otomatik temizler)*. İstersen hızlıca **Bağlı cihaz kimliklerini kopyala** çıktısını da paylaşabilirsin.
 
   - type: input
     id: device_name
@@ -28,8 +28,8 @@ body:
   - type: textarea
     id: hardware_ids
     attributes:
-      label: Bağlı Cihaz Kimlik Özeti (Ayarlar → Genel → Kopyala)
-      placeholder: "=== SoG's Connected Hardware IDs (Offline) === ..."
+      label: Cihaz Raporu veya Kimlik Özeti (Ayarlar → Genel → Gelişmiş → Cihaz bildir)
+      placeholder: "Sihirbazın veya 'Bağlı cihaz kimliklerini kopyala' düğmesinin oluşturduğu raporu buraya yapıştır..."
       render: text
     validations:
       required: true
@@ -38,4 +38,4 @@ body:
     id: notes
     attributes:
       label: Ek Notlar (İsteğe bağlı)
-      placeholder: "Kendi uygulamasında pil yüzdesi kaç görünüyordu, şarjdayken ne oluyor vb."
+      placeholder: "Markanın kendi uygulamasında pil yüzdesi kaç görünüyordu, şarjdayken durum ne oluyor vb."

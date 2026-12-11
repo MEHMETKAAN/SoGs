@@ -7,7 +7,7 @@ body:
     id: version
     attributes:
       label: SoG's Sürümü ve Paket Türü
-      placeholder: "Örn: v1.0.0 Portable"
+      placeholder: "Örn: v1.1.0 Portable"
     validations:
       required: true
 
