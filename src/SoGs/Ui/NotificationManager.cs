@@ -7,6 +7,7 @@ public enum NoticeKind
     LowBattery,
     FullCharge,
     Connected,
+    Disconnected,
 }
 
 public sealed record AppNotice(
@@ -16,7 +17,8 @@ public sealed record AppNotice(
     DeviceKind DeviceKind,
     string Title,
     string Body,
-    int? Percent);
+    int? Percent,
+    bool IsPreview = false);
 
 public sealed class NotificationManager
 {
@@ -24,7 +26,7 @@ public sealed class NotificationManager
     private readonly Action<AppNotice> _deliver;
     private readonly HashSet<string> _lowAlerted = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _fullAlerted = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _connectedSeen = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (string Name, DeviceKind Kind, int? Percent)> _connectedMeta = new(StringComparer.OrdinalIgnoreCase);
 
     public NotificationManager(Settings settings, Action<AppNotice> deliver)
     {
@@ -32,19 +34,70 @@ public sealed class NotificationManager
         _deliver = deliver;
     }
 
+    public static AppNotice BuildSampleNotice(IReadOnlyList<MergedDevice> devices)
+    {
+        var sample = devices.FirstOrDefault(d => d.IsConnected && !d.IsStaleCache && d.Reading.HasLevel)
+                     ?? devices.FirstOrDefault();
+
+        string name = sample?.DisplayName ?? "Arctis Nova 3 Wireless";
+        DeviceKind kind = sample?.Kind ?? DeviceKind.Headset;
+        int pct = sample?.Reading.Percent ?? (sample?.Reading.HasLevel == true ? sample.Reading.DisplayFractionPercent() : 65);
+        string key = sample?.CanonicalKey ?? "preview:sample";
+
+        return new AppNotice(
+            NoticeKind.Connected,
+            key,
+            name,
+            kind,
+            L.F("notify.sampleTitle", name),
+            L.F("notify.sampleBody", L.FormatPercent(pct)),
+            pct,
+            IsPreview: true);
+    }
+
     public void Evaluate(IReadOnlyList<MergedDevice> devices, bool isInitialSnapshot)
     {
-        if (string.Equals(_settings.NotifyPlace, "off", StringComparison.OrdinalIgnoreCase))
-            return;
-
-        var currentlyConnected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var currentlyConnected = new Dictionary<string, (string Name, DeviceKind Kind, int? Percent)>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var d in devices)
         {
             if (_settings.IsHidden(d.CanonicalKey)) continue;
-            if (!d.IsConnected || d.IsStaleCache) continue;
+            if (!d.IsConnected || d.IsStaleCache || d.NeedsPermission) continue;
 
-            currentlyConnected.Add(d.CanonicalKey);
+            currentlyConnected[d.CanonicalKey] = (d.DisplayName, d.Kind, d.Reading.Percent);
+        }
+
+        if (string.Equals(_settings.NotifyPlace, "off", StringComparison.OrdinalIgnoreCase))
+        {
+            // Keep connection tracking fresh even while notifications are muted so re-enabling doesn't spam stale connects.
+            SyncConnectedMeta(currentlyConnected);
+            return;
+        }
+
+        // Detect newly disconnected devices (present in previous tick, gone now, and not explicitly hidden).
+        if (!isInitialSnapshot && _settings.NotifyConnectDisconnect)
+        {
+            foreach (var (key, prev) in _connectedMeta)
+            {
+                if (_settings.IsHidden(key)) continue;
+                if (currentlyConnected.ContainsKey(key)) continue;
+
+                _deliver(new AppNotice(
+                    NoticeKind.Disconnected,
+                    key,
+                    prev.Name,
+                    prev.Kind,
+                    L.F("notify.disconnectedTitle", prev.Name),
+                    L.T("notify.disconnectedBody"),
+                    prev.Percent));
+            }
+        }
+
+        foreach (var d in devices)
+        {
+            if (_settings.IsHidden(d.CanonicalKey)) continue;
+            if (!d.IsConnected || d.IsStaleCache || d.NeedsPermission) continue;
+
             int threshold = d.EffectiveLowThreshold(_settings.LowBatteryThreshold);
             bool isLow = d.Reading.IsLow(threshold);
 
@@ -64,16 +117,14 @@ public sealed class NotificationManager
 
             if (isInitialSnapshot)
             {
-                _connectedSeen.Add(d.CanonicalKey);
                 if (d.Reading.IsFull) _fullAlerted.Add(d.CanonicalKey);
                 continue;
             }
 
-            // Record arrival immediately so low/full alerts never cause a spurious delayed Connected notice on the next tick.
-            bool newlyConnected = _connectedSeen.Add(d.CanonicalKey);
+            bool newlyConnected = !_connectedMeta.ContainsKey(d.CanonicalKey);
 
             // 1. Low battery alert (fires once per discharge cycle; works for both % and Xbox Coarse.Low/Empty).
-            if (isLow && _lowAlerted.Add(d.CanonicalKey))
+            if (_settings.NotifyLowBattery && isLow && _lowAlerted.Add(d.CanonicalKey))
             {
                 string levelText = d.Reading.Percent.HasValue
                     ? L.FormatPercent(d.Reading.Percent.Value)
@@ -104,7 +155,7 @@ public sealed class NotificationManager
             }
 
             // 3. Newly connected device notice.
-            if (newlyConnected && d.Reading.HasLevel)
+            if (_settings.NotifyConnectDisconnect && newlyConnected && d.Reading.HasLevel)
             {
                 string levelText = d.Reading.Percent.HasValue
                     ? L.FormatPercent(d.Reading.Percent.Value)
@@ -120,6 +171,13 @@ public sealed class NotificationManager
             }
         }
 
-        _connectedSeen.IntersectWith(currentlyConnected);
+        SyncConnectedMeta(currentlyConnected);
+    }
+
+    private void SyncConnectedMeta(Dictionary<string, (string Name, DeviceKind Kind, int? Percent)> current)
+    {
+        _connectedMeta.Clear();
+        foreach (var kv in current)
+            _connectedMeta[kv.Key] = kv.Value;
     }
 }

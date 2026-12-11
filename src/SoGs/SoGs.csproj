@@ -14,7 +14,7 @@
     <AssemblyName>SoGs</AssemblyName>
     <RootNamespace>SoGs</RootNamespace>
     <Product>SoG's</Product>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <StartupObject>SoGs.Program</StartupObject>

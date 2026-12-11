@@ -69,6 +69,29 @@ internal static class HidNative
         public ushort NumberFeatureDataIndices;
     }
 
+    public const int HIDP_STATUS_SUCCESS = 0x00110000;
+    public const int HidP_Input = 0;
+    public const int HidP_Feature = 2;
+
+    [StructLayout(LayoutKind.Explicit, Size = 72)]
+    public struct HIDP_VALUE_CAPS
+    {
+        [FieldOffset(0)] public ushort UsagePage;
+        [FieldOffset(2)] public byte ReportID;
+        [FieldOffset(3)] public byte IsAlias;
+        [FieldOffset(4)] public ushort BitField;
+        [FieldOffset(6)] public ushort LinkCollection;
+        [FieldOffset(8)] public ushort LinkUsage;
+        [FieldOffset(10)] public ushort LinkUsagePage;
+        [FieldOffset(12)] public byte IsRange;
+        [FieldOffset(18)] public ushort BitSize;
+        [FieldOffset(20)] public ushort ReportCount;
+        [FieldOffset(40)] public int LogicalMin;
+        [FieldOffset(44)] public int LogicalMax;
+        [FieldOffset(56)] public ushort UsageMin;
+        [FieldOffset(58)] public ushort UsageMax;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     public struct OverlappedData
     {
@@ -99,6 +122,30 @@ internal static class HidNative
 
     [DllImport("hid.dll", SetLastError = true)]
     public static extern bool HidD_GetFeature(IntPtr handle, byte[] reportBuffer, uint reportBufferLength);
+
+    [DllImport("hid.dll", SetLastError = true)]
+    public static extern bool HidD_GetInputReport(IntPtr handle, byte[] reportBuffer, uint reportBufferLength);
+
+    [DllImport("hid.dll", SetLastError = true)]
+    public static extern int HidP_GetSpecificValueCaps(
+        int reportType,
+        ushort usagePage,
+        ushort linkCollection,
+        ushort usage,
+        [Out] HIDP_VALUE_CAPS[] valueCaps,
+        ref ushort valueCapsLength,
+        IntPtr preparsedData);
+
+    [DllImport("hid.dll", SetLastError = true)]
+    public static extern int HidP_GetUsageValue(
+        int reportType,
+        ushort usagePage,
+        ushort linkCollection,
+        ushort usage,
+        out uint usageValue,
+        IntPtr preparsedData,
+        byte[] report,
+        uint reportLength);
 
     [DllImport("hid.dll", SetLastError = true)]
     public static extern bool HidD_FlushQueue(IntPtr handle);

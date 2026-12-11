@@ -371,4 +371,22 @@ public static class MergerAndServiceTests
         Assert.False(svc.Current[0].IsConnected);
         Assert.True(svc.Current[0].IsStaleCache);
     }
+
+    [Fact]
+    public static void DeviceMerger_PluggedInDongleWithHeadsetOffAndEmptyCache_ShowsStandbyCardInsteadOfEmptyList()
+    {
+        var now = new DateTime(2026, 12, 11, 12, 0, 0, DateTimeKind.Utc);
+        var live = new List<DeviceReading>
+        {
+            new("steelseries:2269", SteelSeriesProvider.Nova3CanonicalKey, "Arctis Nova 3 Wireless", "1038:2269", "SteelSeries", DeviceKind.Headset,
+                BatteryReading.Disconnected(ConnectionKind.Dongle, now), IsConnected: false, TransportPriority: 20),
+        };
+
+        var merged = DeviceMerger.Merge(live, new Dictionary<string, CachedDevice>(), new Settings(), now);
+        Assert.Equal(1, merged.Count);
+        Assert.Equal("Arctis Nova 3 Wireless", merged[0].DisplayName);
+        Assert.False(merged[0].IsConnected);
+        Assert.True(merged[0].IsStaleCache);
+        Assert.False(merged[0].Reading.HasLevel);
+    }
 }

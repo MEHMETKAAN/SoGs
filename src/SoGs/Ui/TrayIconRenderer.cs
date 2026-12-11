@@ -32,7 +32,7 @@ public static class TrayIconRenderer
         var summary = SelectSummary(devices, settings);
         var accentWpf = ThemeEngine.AccentColor;
         var accent = Color.FromArgb(255, accentWpf.R, accentWpf.G, accentWpf.B);
-        var alert = Color.FromArgb(255, 255, 107, 122);
+        var alert = Color.FromArgb(255, 255, 84, 102);
         var full = Color.FromArgb(255, 158, 227, 107);
         var primaryColor = summary.AnyLow ? alert : (summary.AllFull ? full : accent);
 
@@ -55,7 +55,7 @@ public static class TrayIconRenderer
             }
             else
             {
-                DrawLogoIcon(g, size, settings.Logo, accent, summary);
+                DrawLogoIcon(g, size, settings.Logo, accentWpf, accent, summary);
             }
         }
 
@@ -96,8 +96,10 @@ public static class TrayIconRenderer
         g.DrawArc(arc, rect, -90f, Math.Max(8f, sweep));
     }
 
-    private static void DrawLogoIcon(Graphics g, int size, string logoId, Color accent, TrayBatterySummary summary)
+    private static void DrawLogoIcon(Graphics g, int size, string logoId, System.Windows.Media.Color accentWpf, Color accent, TrayBatterySummary summary)
     {
+        bool hasActive = summary.ActiveCount > 0;
+
         if (string.Equals(logoId, "pixel", StringComparison.OrdinalIgnoreCase))
         {
             try
@@ -107,24 +109,26 @@ public static class TrayIconRenderer
                 if (sri is not null)
                 {
                     using var raw = new Bitmap(sri.Stream);
+                    using var tinted = RecolorPixelBitmap(raw, accentWpf, idleHollow: !hasActive);
                     g.InterpolationMode = InterpolationMode.NearestNeighbor;
                     g.PixelOffsetMode = PixelOffsetMode.Half;
-                    g.DrawImage(raw, new Rectangle(2, 2, size - 4, size - 4));
+                    g.DrawImage(tinted, new Rectangle(2, 2, size - 4, size - 4));
                 }
             }
             catch
             {
-                DrawVectorBolt(g, size, accent);
+                DrawVectorBolt(g, size, accent, isMinimal: false, hasActive: hasActive);
             }
         }
         else
         {
-            DrawVectorBolt(g, size, accent);
+            bool isMinimal = string.Equals(logoId, "minimal", StringComparison.OrdinalIgnoreCase);
+            DrawVectorBolt(g, size, accent, isMinimal: isMinimal, hasActive: hasActive);
         }
 
         if (summary.AnyLow || summary.AllFull)
         {
-            var dotColor = summary.AnyLow ? Color.FromArgb(255, 255, 107, 122) : Color.FromArgb(255, 158, 227, 107);
+            var dotColor = summary.AnyLow ? Color.FromArgb(255, 255, 84, 102) : Color.FromArgb(255, 158, 227, 107);
             using var border = new SolidBrush(Color.FromArgb(235, 14, 14, 16));
             using var dot = new SolidBrush(dotColor);
             g.FillEllipse(border, size - 12, size - 12, 11, 11);
@@ -132,25 +136,103 @@ public static class TrayIconRenderer
         }
     }
 
-    private static void DrawVectorBolt(Graphics g, int size, Color accent)
+    private static Bitmap RecolorPixelBitmap(Bitmap source, System.Windows.Media.Color accentWpf, bool idleHollow)
+    {
+        var dst = new Bitmap(source.Width, source.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        for (int y = 0; y < source.Height; y++)
+        {
+            for (int x = 0; x < source.Width; x++)
+            {
+                var px = source.GetPixel(x, y);
+                if (px.A < 10) continue;
+
+                var (na, nr, ng, nb) = Logos.RecolorPixel(px.A, px.R, px.G, px.B, accentWpf);
+                if (idleHollow)
+                {
+                    // When zero devices are connected, keep outline clear and gently dim interior pixels.
+                    int lum = (nr * 3 + ng * 6 + nb) / 10;
+                    bool isOutline = lum < 55;
+                    byte finalA = isOutline ? (byte)Math.Round(na * 0.85) : (byte)Math.Round(na * 0.42);
+                    dst.SetPixel(x, y, Color.FromArgb(finalA, isOutline ? nr : (byte)((nr + lum) / 2), isOutline ? ng : (byte)((ng + lum) / 2), isOutline ? nb : (byte)((nb + lum) / 2)));
+                }
+                else
+                {
+                    dst.SetPixel(x, y, Color.FromArgb(na, nr, ng, nb));
+                }
+            }
+        }
+        return dst;
+    }
+
+    private static void DrawVectorBolt(Graphics g, int size, Color accent, bool isMinimal, bool hasActive)
     {
         float s = size / 32f;
-        var pts = new[]
-        {
-            new PointF(21.5f * s, 3.5f * s),
-            new PointF(7.2f * s, 16.6f * s),
-            new PointF(15.2f * s, 16.6f * s),
-            new PointF(10.4f * s, 28.5f * s),
-            new PointF(24.8f * s, 15.0f * s),
-            new PointF(17.0f * s, 15.0f * s),
-        };
+        var pts = isMinimal
+            ? new[]
+            {
+                new PointF(22.2f * s, 2.8f * s),
+                new PointF(6.8f * s, 17.2f * s),
+                new PointF(15.4f * s, 17.2f * s),
+                new PointF(9.8f * s, 29.2f * s),
+                new PointF(25.2f * s, 14.8f * s),
+                new PointF(16.6f * s, 14.8f * s),
+            }
+            : new[]
+            {
+                new PointF(21.5f * s, 3.2f * s),
+                new PointF(7.2f * s, 16.5f * s),
+                new PointF(15.2f * s, 16.5f * s),
+                new PointF(10.3f * s, 28.8f * s),
+                new PointF(24.8f * s, 15.0f * s),
+                new PointF(17.0f * s, 15.0f * s),
+            };
+
         using var path = new GraphicsPath();
         path.AddPolygon(pts);
+
+        if (!hasActive)
+        {
+            // Idle / 0 connected devices: clean hollow outline bolt so connected state pops immediately.
+            using var softFill = new SolidBrush(Color.FromArgb(26, accent.R, accent.G, accent.B));
+            g.FillPath(softFill, path);
+            using var outlinePen = new Pen(Color.FromArgb(195, Math.Min(255, accent.R + 55), Math.Min(255, accent.G + 55), Math.Min(255, accent.B + 55)), 2.0f * s)
+            {
+                LineJoin = LineJoin.Round,
+            };
+            g.DrawPath(outlinePen, path);
+            return;
+        }
+
+        // Connected: subtle ambient luminous halo + rich 3-stop white-tip-to-accent gradient fill.
+        using (var haloPath = new GraphicsPath())
+        {
+            haloPath.AddEllipse(2 * s, 2 * s, 28 * s, 28 * s);
+            using var pgb = new PathGradientBrush(haloPath)
+            {
+                CenterColor = Color.FromArgb(88, accent.R, accent.G, accent.B),
+                SurroundColors = new[] { Color.FromArgb(0, accent.R, accent.G, accent.B) },
+            };
+            g.FillPath(pgb, haloPath);
+        }
+
         using var brush = new LinearGradientBrush(
             new PointF(21 * s, 3 * s),
             new PointF(10 * s, 29 * s),
-            Color.FromArgb(255, Math.Min(255, accent.R + 70), Math.Min(255, accent.G + 70), Math.Min(255, accent.B + 70)),
-            Color.FromArgb(255, (int)(accent.R * 0.72), (int)(accent.G * 0.72), (int)(accent.B * 0.72)));
+            Color.FromArgb(255, Math.Min(255, accent.R + 95), Math.Min(255, accent.G + 95), Math.Min(255, accent.B + 95)),
+            Color.FromArgb(255, (int)(accent.R * 0.68), (int)(accent.G * 0.68), (int)(accent.B * 0.68)));
+        brush.InterpolationColors = new ColorBlend
+        {
+            Colors = new[]
+            {
+                Color.FromArgb(255, Math.Min(255, accent.R + 115), Math.Min(255, accent.G + 115), Math.Min(255, accent.B + 115)),
+                accent,
+                Color.FromArgb(255, (int)(accent.R * 0.66), (int)(accent.G * 0.66), (int)(accent.B * 0.66)),
+            },
+            Positions = new[] { 0.0f, 0.48f, 1.0f },
+        };
         g.FillPath(brush, path);
+
+        using var rim = new Pen(Color.FromArgb(120, 255, 255, 255), 0.85f * s) { LineJoin = LineJoin.Round };
+        g.DrawPath(rim, path);
     }
 }

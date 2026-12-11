@@ -8,8 +8,9 @@ using Windows.UI.Composition;
 namespace SoGs.Ui;
 
 /// <summary>
-/// Renders a smooth anti-aliased rounded HostBackdropBrush blur underlay
-/// behind a translucent WPF window using Windows.UI.Composition (zero NuGet deps).
+/// Renders a smooth anti-aliased rounded HostBackdropBrush frosted blur underlay
+/// plus a smoked luminosity veil (matching Windows 11 Acrylic depth) behind translucent WPF windows,
+/// with synchronized Composition slide/fade animations so blur moves in lockstep with WPF content.
 /// </summary>
 internal sealed class BlurUnderlay : IDisposable
 {
@@ -54,12 +55,15 @@ internal sealed class BlurUnderlay : IDisposable
     private readonly HwndSource _host;
     private readonly CompositionTarget _target;
     private readonly ContainerVisual _root;
-    private readonly CompositionBrush _brush;
-    private readonly SpriteVisual _visual;
+    private readonly CompositionBrush _backdropBrush;
+    private readonly CompositionColorBrush _veilBrush;
+    private readonly SpriteVisual _backdropVisual;
+    private readonly SpriteVisual _veilVisual;
     private readonly CompositionRoundedRectangleGeometry _geom;
     private readonly CompositionGeometricClip _clip;
     private float _radius = 14f;
     private float _opacity;
+    private bool _animating;
     private bool _disposed;
 
     public static BlurUnderlay? Attach(Window owner)
@@ -85,7 +89,6 @@ internal sealed class BlurUnderlay : IDisposable
             _compositor = new Compositor();
         }
 
-        // Only apply WS_EX_TOPMOST (0x8) when owner itself is Topmost so non-topmost SettingsWindow stays in normal z-order.
         int exStyle = 0x00200000 | 0x08000000 | 0x80 | 0x20 | (owner.Topmost ? 0x8 : 0);
         _host = new HwndSource(new HwndSourceParameters("SoGsBlurUnderlay")
         {
@@ -111,13 +114,22 @@ internal sealed class BlurUnderlay : IDisposable
         finally { Marshal.Release(raw); }
 
         _root = _compositor.CreateContainerVisual();
-        _brush = _compositor.CreateHostBackdropBrush();
-        _visual = _compositor.CreateSpriteVisual();
-        _visual.Brush = _brush;
         _geom = _compositor.CreateRoundedRectangleGeometry();
         _clip = _compositor.CreateGeometricClip(_geom);
-        _visual.Clip = _clip;
-        _root.Children.InsertAtTop(_visual);
+        _root.Clip = _clip;
+
+        // Layer 1: real-time frosted desktop backdrop blur
+        _backdropBrush = _compositor.CreateHostBackdropBrush();
+        _backdropVisual = _compositor.CreateSpriteVisual();
+        _backdropVisual.Brush = _backdropBrush;
+
+        // Layer 2: smoked dark obsidian luminosity veil (keeps bright wallpapers rich & velvety, never milky white)
+        _veilBrush = _compositor.CreateColorBrush(ResolveVeilColor(ThemeEngine.IsDark));
+        _veilVisual = _compositor.CreateSpriteVisual();
+        _veilVisual.Brush = _veilBrush;
+
+        _root.Children.InsertAtBottom(_backdropVisual);
+        _root.Children.InsertAtTop(_veilVisual);
         _target.Root = _root;
 
         HwndSource.FromHwnd(_ownerHwnd)?.AddHook((IntPtr _, int msg, IntPtr _, IntPtr _, ref bool _) =>
@@ -129,12 +141,85 @@ internal sealed class BlurUnderlay : IDisposable
         owner.Closed += (_, _) => Dispose();
     }
 
+    private static Windows.UI.Color ResolveVeilColor(bool dark) =>
+        dark
+            ? Windows.UI.Color.FromArgb(148, 9, 9, 12)
+            : Windows.UI.Color.FromArgb(52, 248, 248, 252);
+
     public void Update(double cornerRadiusPx, double opacity)
     {
         if (_disposed) return;
         _radius = (float)Math.Max(0, cornerRadiusPx);
         _opacity = (float)Math.Clamp(opacity, 0, 1);
+        _veilBrush.Color = ResolveVeilColor(ThemeEngine.IsDark);
+        _animating = false;
+        _root.StopAnimation("Opacity");
+        _root.StopAnimation("Offset");
+        _root.Offset = Vector3.Zero;
         Sync();
+    }
+
+    /// <summary>
+    /// Animates the frosted blur underlay IN in exact lockstep with the WPF window's slide + fade entrance.
+    /// </summary>
+    public void AnimateIn(double cornerRadiusPx, double fromOffsetXPx, double fromOffsetYPx, int durationMs)
+    {
+        if (_disposed || _compositor is null) return;
+        _radius = (float)Math.Max(0, cornerRadiusPx);
+        _opacity = 1.0f;
+        _veilBrush.Color = ResolveVeilColor(ThemeEngine.IsDark);
+        _animating = true;
+
+        Sync();
+
+        var ease = _compositor.CreateCubicBezierEasingFunction(new Vector2(0.16f, 1.0f), new Vector2(0.30f, 1.0f));
+
+        var opAnim = _compositor.CreateScalarKeyFrameAnimation();
+        opAnim.InsertKeyFrame(0.0f, 0.0f);
+        opAnim.InsertKeyFrame(1.0f, 1.0f, ease);
+        opAnim.Duration = TimeSpan.FromMilliseconds(Math.Max(60, durationMs));
+
+        var offAnim = _compositor.CreateVector3KeyFrameAnimation();
+        offAnim.InsertKeyFrame(0.0f, new Vector3((float)fromOffsetXPx, (float)fromOffsetYPx, 0f));
+        offAnim.InsertKeyFrame(1.0f, Vector3.Zero, ease);
+        offAnim.Duration = TimeSpan.FromMilliseconds(Math.Max(60, durationMs));
+
+        _root.StartAnimation("Opacity", opAnim);
+        _root.StartAnimation("Offset", offAnim);
+    }
+
+    /// <summary>
+    /// Animates the frosted blur underlay OUT in exact lockstep with the WPF window's slide + fade exit.
+    /// </summary>
+    public void AnimateOut(double toOffsetXPx, double toOffsetYPx, int durationMs)
+    {
+        if (_disposed || _compositor is null || _opacity <= 0.01f) return;
+        _animating = true;
+
+        var ease = _compositor.CreateCubicBezierEasingFunction(new Vector2(0.22f, 1.0f), new Vector2(0.36f, 1.0f));
+
+        var opAnim = _compositor.CreateScalarKeyFrameAnimation();
+        opAnim.InsertKeyFrame(1.0f, 0.0f, ease);
+        opAnim.Duration = TimeSpan.FromMilliseconds(Math.Max(50, durationMs));
+
+        var offAnim = _compositor.CreateVector3KeyFrameAnimation();
+        offAnim.InsertKeyFrame(1.0f, new Vector3((float)toOffsetXPx, (float)toOffsetYPx, 0f), ease);
+        offAnim.Duration = TimeSpan.FromMilliseconds(Math.Max(50, durationMs));
+
+        _root.StartAnimation("Opacity", opAnim);
+        _root.StartAnimation("Offset", offAnim);
+    }
+
+    public void HideImmediate()
+    {
+        if (_disposed) return;
+        _animating = false;
+        _opacity = 0f;
+        _root.StopAnimation("Opacity");
+        _root.StopAnimation("Offset");
+        _root.Opacity = 0f;
+        _root.Offset = Vector3.Zero;
+        SetWindowPos(_host.Handle, _ownerHwnd, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_HIDEWINDOW | SWP_NOOWNERZORDER);
     }
 
     public void Sync()
@@ -151,9 +236,13 @@ internal sealed class BlurUnderlay : IDisposable
         int h = Math.Max(1, rect.Bottom - rect.Top);
         SetWindowPos(_host.Handle, _ownerHwnd, rect.Left, rect.Top, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
 
-        _visual.Size = new Vector2(w, h);
-        _visual.Opacity = _opacity;
-        _geom.Size = new Vector2(w, h);
+        var size = new Vector2(w, h);
+        _root.Size = size;
+        if (!_animating)
+            _root.Opacity = _opacity;
+        _backdropVisual.Size = size;
+        _veilVisual.Size = size;
+        _geom.Size = size;
         _geom.CornerRadius = new Vector2(_radius, _radius);
     }
 
@@ -163,9 +252,11 @@ internal sealed class BlurUnderlay : IDisposable
         _disposed = true;
         try { _clip.Dispose(); } catch { }
         try { _geom.Dispose(); } catch { }
-        try { _visual.Dispose(); } catch { }
+        try { _veilVisual.Dispose(); } catch { }
+        try { _backdropVisual.Dispose(); } catch { }
+        try { _veilBrush.Dispose(); } catch { }
+        try { _backdropBrush.Dispose(); } catch { }
         try { _target.Dispose(); } catch { }
-        try { _brush.Dispose(); } catch { }
         try { _root.Dispose(); } catch { }
         try { _host.Dispose(); } catch { }
     }

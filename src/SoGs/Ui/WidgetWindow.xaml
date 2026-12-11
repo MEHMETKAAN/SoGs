@@ -9,59 +9,123 @@
         TextOptions.TextFormattingMode="Display"
         Foreground="{DynamicResource Text.Primary}">
 
+    <Window.Resources>
+        <!-- Sleek dark hover-pill button (replaces legacy light-blue WPF hover rectangle) -->
+        <Style x:Key="WidgetGhostIconBtn" TargetType="Button">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="6" Background="{TemplateBinding Background}" RenderTransformOrigin="0.5,0.5">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Button.Hover}" />
+                                <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="RenderTransform">
+                                    <Setter.Value>
+                                        <ScaleTransform ScaleX="0.92" ScaleY="0.92" />
+                                    </Setter.Value>
+                                </Setter>
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.80" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
     <Grid x:Name="RootGrid">
-        <!-- Auto-hide thin handle bar -->
-        <Border x:Name="AutoHideHandle" Width="7" Height="56" CornerRadius="4"
-                Background="{DynamicResource Accent}" Opacity="0.72"
+        <!-- Auto-hide thin handle bar (customizable handle color) -->
+        <Border x:Name="AutoHideHandle" Width="5" Height="54" CornerRadius="2.5"
+                Background="{DynamicResource Accent}" Opacity="0.84"
                 Cursor="Hand" Visibility="Collapsed" />
 
-        <!-- Main Widget Card -->
+        <!-- Sleek Single-Row Edge Toast Card (shown cleanly by itself on connect/disconnect/low/full) -->
+        <Border x:Name="ToastCard" Visibility="Collapsed" CornerRadius="13" Padding="12,9"
+                Background="{DynamicResource Window.Tint}"
+                BorderBrush="{DynamicResource Window.Stroke}" BorderThickness="1"
+                MinWidth="220" MaxWidth="272">
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="ToastTranslate" X="0" />
+            </Border.RenderTransform>
+            <DockPanel>
+                <Grid x:Name="ToastRingHost" DockPanel.Dock="Right" Width="32" Height="32" Margin="12,0,0,0" VerticalAlignment="Center" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="ToastTitle" FontSize="12.5" FontWeight="SemiBold"
+                               Foreground="{DynamicResource Text.Primary}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="ToastBody" FontSize="11.5"
+                               Foreground="{DynamicResource Text.Secondary}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Main Widget Card (Stage 1: Compact Rings -> Stage 2: Expanded Hover Card) -->
         <Border x:Name="CardBorder" CornerRadius="14" Padding="8"
                 Background="{DynamicResource Window.Tint}"
                 BorderBrush="{DynamicResource Window.Stroke}" BorderThickness="1"
                 MouseLeftButtonDown="OnCardMouseDown"
                 MouseMove="OnCardMouseMove"
                 MouseLeftButtonUp="OnCardMouseUp">
-            <StackPanel>
-                <!-- Toast Notice Banner (when a notification fires) -->
-                <Border x:Name="NoticeBanner" Visibility="Collapsed" CornerRadius="10" Padding="10,8" Margin="0,0,0,6"
-                        Background="{DynamicResource Accent.Soft}" BorderBrush="{DynamicResource Accent}" BorderThickness="1"
-                        MaxWidth="220">
-                    <StackPanel>
-                        <TextBlock x:Name="NoticeTitle" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" TextWrapping="Wrap" />
-                        <TextBlock x:Name="NoticeBody" FontSize="11.5" Foreground="{DynamicResource Text.Secondary}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                    </StackPanel>
-                </Border>
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="CardTranslate" X="0" Y="0" />
+            </Border.RenderTransform>
 
-                <!-- Collapsed Rings View -->
+            <StackPanel>
+                <!-- Stage 1: Compact Collapsed Rings Strip -->
                 <StackPanel x:Name="CollapsedPanel" HorizontalAlignment="Center" />
 
-                <!-- Expanded Hover Card View -->
-                <StackPanel x:Name="ExpandedPanel" Visibility="Collapsed" Width="216">
-                    <DockPanel Margin="2,0,2,8">
-                        <Button x:Name="WidgetRefreshBtn" DockPanel.Dock="Right" Cursor="Hand" Focusable="False"
-                                Click="OnRefreshClick" Background="Transparent" BorderThickness="0" Padding="4,1">
-                            <TextBlock x:Name="WidgetRefreshText" Text="Yenile ↻" FontSize="11.5" Foreground="{DynamicResource Text.Secondary}" />
+                <!-- Stage 2: Expanded Hover Card View -->
+                <StackPanel x:Name="ExpandedPanel" Visibility="Collapsed" Width="232">
+                    <DockPanel x:Name="WidgetDragHeader" Margin="4,1,2,8" Background="Transparent" Cursor="SizeAll">
+                        <Button x:Name="WidgetRefreshBtn" DockPanel.Dock="Right" Style="{StaticResource WidgetGhostIconBtn}" Click="OnRefreshClick">
+                            <Path Width="12.5" Height="12.5" Stretch="Uniform"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                  Data="M21,12 A9,9 0 1,1 18.36,5.64 M21,3 L21,9 L15,9"
+                                  RenderTransformOrigin="0.5,0.5">
+                                <Path.RenderTransform>
+                                    <RotateTransform x:Name="WidgetRefreshSpin" Angle="0" />
+                                </Path.RenderTransform>
+                            </Path>
                         </Button>
+                        <TextBlock x:Name="WidgetLastReadText" DockPanel.Dock="Right" FontSize="10.5"
+                                   Foreground="{DynamicResource Text.Tertiary}" VerticalAlignment="Center" Margin="0,0,6,0" />
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <ContentPresenter x:Name="WidgetLogoSlot" Width="15" Height="15" VerticalAlignment="Center" />
                             <TextBlock Text="SoG's" FontSize="12.5" FontWeight="SemiBold" Margin="6,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
                     </DockPanel>
 
-                    <Border Height="1" Background="{DynamicResource Divider}" Margin="0,0,0,8" />
+                    <Border Height="1" Background="{DynamicResource Divider}" Margin="2,0,2,6" />
                     <StackPanel x:Name="ExpandedRows" />
 
-                    <Button x:Name="OpenPanelBtn" Margin="0,8,0,0" Cursor="Hand" Focusable="False" Click="OnOpenPanelClick">
+                    <Button x:Name="OpenPanelBtn" Margin="2,6,2,1" Cursor="Hand" Focusable="False" Click="OnOpenPanelClick">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border x:Name="Bd" CornerRadius="8" Padding="8,6" Background="{DynamicResource Button.Fill}"
-                                        BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1">
+                                        BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1" RenderTransformOrigin="0.5,0.5">
                                     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Button.Hover}" />
+                                    </Trigger>
+                                    <Trigger Property="IsPressed" Value="True">
+                                        <Setter TargetName="Bd" Property="RenderTransform">
+                                            <Setter.Value>
+                                                <ScaleTransform ScaleX="0.97" ScaleY="0.97" />
+                                            </Setter.Value>
+                                        </Setter>
                                     </Trigger>
                                 </ControlTemplate.Triggers>
                             </ControlTemplate>

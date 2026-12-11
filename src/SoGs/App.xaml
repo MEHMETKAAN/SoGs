@@ -337,6 +337,27 @@
                 </Setter>
             </Style>
 
+            <!-- Sleek Dark/Themed Rounded Fluent ToolTip across the entire app -->
+            <Style TargetType="ToolTip">
+                <Setter Property="HasDropShadow" Value="False" />
+                <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+                <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="Placement" Value="Top" />
+                <Setter Property="VerticalOffset" Value="-6" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ToolTip">
+                            <Border CornerRadius="7" Padding="9,5" MaxWidth="280"
+                                    Background="{DynamicResource Window.SolidBg}"
+                                    BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1">
+                                <ContentPresenter />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
         </ResourceDictionary>
     </Application.Resources>
 </Application>

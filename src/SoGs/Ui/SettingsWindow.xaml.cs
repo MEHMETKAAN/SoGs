@@ -1,10 +1,12 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using SoGs.Core;
-using SoGs.Interop;
 
 namespace SoGs.Ui;
 
@@ -15,8 +17,8 @@ public partial class SettingsWindow : Window
     private bool _loading;
     private bool _suppressFullRebuild;
     private bool _recordingHotkey;
+    private bool _showingAbout;
     private IReadOnlyList<MergedDevice> _liveDevices = Array.Empty<MergedDevice>();
-    private readonly DispatcherTimer _copyResetTimer = new() { Interval = TimeSpan.FromSeconds(2.5) };
     private readonly DispatcherTimer _saveDebounce = new() { Interval = TimeSpan.FromMilliseconds(180) };
     private bool _pendingSave;
     private bool _pendingAppearanceBroadcast;
@@ -27,6 +29,9 @@ public partial class SettingsWindow : Window
     public event Action<bool>? AutostartChanged;
     public event Action<string>? DeviceUnhidden;
     public event Action<bool>? HotkeyRecordingChanged;
+    public event Action<string>? PreviewNotificationRequested;
+    public event Action? ReportDeviceRequested;
+    public event Action? ReplayTourRequested;
     public Func<string, bool>? HotkeyChangeRequested;
 
     public SettingsWindow(Settings settings)
@@ -34,14 +39,11 @@ public partial class SettingsWindow : Window
         _settings = settings;
         InitializeComponent();
 
-        _copyResetTimer.Tick += (_, _) =>
-        {
-            _copyResetTimer.Stop();
-            CopiedNotice.Visibility = Visibility.Collapsed;
-        };
         _saveDebounce.Tick += (_, _) => FlushPendingSave();
 
         ColorWheel.ColorChanged += OnWheelColorChanged;
+        HandleColorWheel.ColorChanged += OnHandleWheelColorChanged;
+
         SourceInitialized += (_, _) =>
         {
             _blur = BlurUnderlay.Attach(this);
@@ -110,8 +112,21 @@ public partial class SettingsWindow : Window
 
     public void OpenAndFocus()
     {
+        _showingAbout = false;
         SyncFromSettings();
-        if (!IsVisible) Show();
+        ShowActiveTab(animate: false);
+
+        if (!IsVisible)
+        {
+            Opacity = 0;
+            RootScale.ScaleX = 0.97;
+            RootScale.ScaleY = 0.97;
+            Show();
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(175)) { EasingFunction = ease });
+            RootScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.97, 1.0, TimeSpan.FromMilliseconds(185)) { EasingFunction = ease });
+            RootScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.97, 1.0, TimeSpan.FromMilliseconds(185)) { EasingFunction = ease });
+        }
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
         SyncChrome();
@@ -127,6 +142,14 @@ public partial class SettingsWindow : Window
     {
         _loading = true;
         ChkAutostart.IsChecked = enabled;
+        _loading = false;
+    }
+
+    public void SyncWidgetSide(string side)
+    {
+        _loading = true;
+        SideLeft.IsChecked = string.Equals(side, "left", StringComparison.OrdinalIgnoreCase);
+        SideRight.IsChecked = !string.Equals(side, "left", StringComparison.OrdinalIgnoreCase);
         _loading = false;
     }
 
@@ -184,15 +207,22 @@ public partial class SettingsWindow : Window
             ChkAutostart.IsChecked = Autostart.IsEnabled();
             UpdateHotkeyUi();
             ChkWidgetEnabled.IsChecked = _settings.WidgetEnabled;
-            ChkWidgetAutoHide.IsChecked = _settings.WidgetAutoHide;
             SideLeft.IsChecked = _settings.WidgetSide == "left";
             SideRight.IsChecked = _settings.WidgetSide != "left";
+            VisAlways.IsChecked = !_settings.WidgetAutoHide;
+            VisAutoHide.IsChecked = _settings.WidgetAutoHide;
+
+            Color handleCustom = ColorMath.FromHex(_settings.WidgetHandleCustomHex);
+            HandleColorWheel.SetColor(handleCustom);
+            HandleCustomSwatch.Background = new SolidColorBrush(handleCustom);
+            UpdateHandleColorSection();
 
             LowThresholdSlider.Value = _settings.LowBatteryThreshold;
             LowThresholdText.Text = L.FormatPercent(_settings.LowBatteryThreshold);
             NotifyWidget.IsChecked = _settings.NotifyPlace == "widget";
             NotifyWindows.IsChecked = _settings.NotifyPlace == "windows";
             NotifyOff.IsChecked = _settings.NotifyPlace == "off";
+            ChkNotifyLow.IsChecked = _settings.NotifyLowBattery;
             ChkNotifyFull.IsChecked = _settings.NotifyFullCharge;
             ChkNotifySound.IsChecked = _settings.NotifySound;
 
@@ -215,14 +245,16 @@ public partial class SettingsWindow : Window
     {
         Title = L.T("settings.title");
         TitleText.Text = L.T("settings.title");
-        NavAppearance.Content = L.T("settings.tab.appearance");
+        FooterVersionText.Text = $"SoG's {AppPaths.AppVersion}";
         NavGeneral.Content = L.T("settings.tab.general");
+        NavAppearance.Content = L.T("settings.tab.appearance");
         PreviewHeading.Text = L.T("appearance.preview");
 
         LblThemes.Text = L.T("appearance.themes");
         LblCustomWheel.Text = L.T("appearance.customWheel");
         LblBrightness.Text = L.T("appearance.brightness");
         LblSelectedColor.Text = L.T("appearance.selectedColor");
+        LblHandleSelected.Text = L.T("appearance.selectedColor");
         LblLogo.Text = L.T("appearance.logo");
         LblSurface.Text = L.T("appearance.surface");
         SurfGlass.Content = L.T("appearance.surface.glass");
@@ -254,19 +286,28 @@ public partial class SettingsWindow : Window
 
         LblWidgetSec.Text = L.T("general.widget");
         LblWidgetEnable.Text = L.T("general.widgetEnable");
-        LblWidgetAutoHide.Text = L.T("general.widgetAutoHide");
+        LblWidgetEnableDesc.Text = L.T("general.widgetEnableDesc");
         LblWidgetSide.Text = L.T("general.widgetSide");
         SideLeft.Content = L.T("general.side.left");
         SideRight.Content = L.T("general.side.right");
+        LblWidgetVisibility.Text = L.T("general.widgetVisibility");
+        VisAlways.Content = L.T("general.widgetAlways");
+        VisAutoHide.Content = L.T("general.widgetAutoHide");
+        LblHandleColor.Text = L.T("general.widgetHandleColor");
 
         LblNotifySec.Text = L.T("general.notifications");
         LblLowThreshold.Text = L.T("general.lowThreshold");
+        LblLowThresholdDesc.Text = L.T("general.lowThresholdDesc");
         LblNotifyPlace.Text = L.T("general.notifyPlace");
+        LblNotifyPlaceDesc.Text = L.T("general.notifyPlaceDesc");
         NotifyWidget.Content = L.T("general.notify.widget");
         NotifyWindows.Content = L.T("general.notify.windows");
         NotifyOff.Content = L.T("general.notify.off");
+        LblNotifyLow.Text = L.T("general.notifyLow");
+        LblNotifyLowDesc.Text = L.T("general.notifyLowDesc");
         LblNotifyFull.Text = L.T("general.notifyFull");
         LblNotifySound.Text = L.T("general.notifySound");
+        LblNotifySoundDesc.Text = L.T("general.notifySoundDesc");
 
         LblHardwareSec.Text = L.T("general.refreshHardware");
         LblUsbInterval.Text = L.T("general.usbInterval");
@@ -278,10 +319,35 @@ public partial class SettingsWindow : Window
         LblDsWakeDesc.Text = L.T("general.dsAutoWakeDesc");
 
         LblHiddenSec.Text = L.T("general.hiddenDevices");
-        LblDeviceSupport.Text = L.T("general.deviceSupport");
-        LblDeviceSupportDesc.Text = L.T("general.deviceSupportDesc");
-        CopyIdsBtn.Content = L.T("action.copyDeviceIds");
-        CopiedNotice.Text = L.T("action.copied");
+
+        LblAdvancedSec.Text = L.T("general.advanced");
+        LblReportDevice.Text = L.T("general.reportDevice");
+        LblReportDeviceDesc.Text = L.T("general.reportDeviceDesc");
+        LblOpenDataFolder.Text = L.T("general.openDataFolder");
+        LblOpenDataFolderDesc.Text = L.T("general.openDataFolderDesc");
+        LblAboutLicenses.Text = L.T("general.aboutLicenses");
+        LblAboutLicensesDesc.Text = L.T("general.aboutLicensesDesc");
+
+        LblAboutBack.Text = L.T("about.back");
+        LblAboutTitle.Text = L.T("about.title");
+        LblAboutAppVer.Text = $"SoG's {AppPaths.AppVersion}";
+        LblAboutSubtitle.Text = L.T("about.subtitle");
+        LblAboutGithub.Text = L.T("about.viewGithub");
+        LblAboutReleases.Text = L.T("about.viewReleases");
+        LblAboutReleasesDesc.Text = L.T("about.viewReleasesDesc");
+        LblAboutTour.Text = L.T("about.replayTour");
+        LblAboutTourDesc.Text = L.T("about.replayTourDesc");
+        LblAboutComponents.Text = L.T("about.components");
+        LblCompDotnet.Text = L.T("about.compDotnet");
+        LblCompDotnetDesc.Text = L.T("about.compDotnetDesc");
+        LblCompNative.Text = L.T("about.compNative");
+        LblCompNativeDesc.Text = L.T("about.compNativeDesc");
+        LblAboutProtocols.Text = L.T("about.protocols");
+        LblProtoRival.Text = L.T("about.protoRival");
+        LblProtoHeadset.Text = L.T("about.protoHeadset");
+        LblProtoSony.Text = L.T("about.protoSony");
+        LblProtoWin.Text = L.T("about.protoWin");
+
         BrightnessPctText.Text = L.FormatPercent((int)Math.Round(BrightnessSlider.Value));
         OpacityPctText.Text = L.FormatPercent(_settings.GlassOpacity);
         LowThresholdText.Text = L.FormatPercent(_settings.LowBatteryThreshold);
@@ -290,9 +356,11 @@ public partial class SettingsWindow : Window
     private void RefreshPreviewAndSelectors()
     {
         TitleLogoSlot.Content = Logos.Create(_settings.Logo, 18, ThemeEngine.AccentColor);
+        AboutLogoSlot.Content = Logos.Create(_settings.Logo, 26, ThemeEngine.AccentColor);
         RenderLivePreviewCard();
         BuildThemeSwatches();
         BuildLogoCards();
+        BuildHandleColorDots();
     }
 
     private void RenderLivePreviewCard()
@@ -300,14 +368,13 @@ public partial class SettingsWindow : Window
         PreviewLogoSlot.Content = Logos.Create(_settings.Logo, 18, ThemeEngine.AccentColor);
         PreviewBadgeSlot.Children.Clear();
 
-        var live = _liveDevices.FirstOrDefault(d => d.IsConnected && !d.IsStaleCache)
-                   ?? _liveDevices.FirstOrDefault();
+        var live = _liveDevices.FirstOrDefault(d => d.IsConnected && !d.IsStaleCache && !d.NeedsPermission);
 
         if (live is not null)
         {
             PreviewDeviceName.Text = live.DisplayName;
             PreviewPctText.Text = live.Reading.Percent.HasValue
-                ? $"{live.Reading.Percent.Value}%"
+                ? L.FormatPercent(live.Reading.Percent.Value)
                 : live.Reading.Coarse.HasValue
                     ? L.CoarseLabel(live.Reading.Coarse.Value)
                     : (live.SecondaryNote ?? L.T("status.wired"));
@@ -353,7 +420,9 @@ public partial class SettingsWindow : Window
             Color barCol = ThemeEngine.ResolveBatteryColor(live, _settings, ThemeEngine.AccentColor, ThemeEngine.IsDark);
             bool isLow = !live.IsStaleCache && live.Reading.IsLow(live.EffectiveLowThreshold(_settings.LowBatteryThreshold));
             PreviewPctText.Foreground = isLow ? new SolidColorBrush(barCol) : (Brush)FindResource("Accent.Text");
-            ApplyPreviewBarBrush(barCol);
+            PreviewBarFill.Background = live.IsStaleCache
+                ? new SolidColorBrush(barCol)
+                : ThemeEngine.CreateBatteryBarBrush(barCol);
         }
         else
         {
@@ -362,17 +431,96 @@ public partial class SettingsWindow : Window
             PreviewPctText.Foreground = (Brush)FindResource("Accent.Text");
             PreviewBarColFill.Width = new GridLength(65, GridUnitType.Star);
             PreviewBarColEmpty.Width = new GridLength(35, GridUnitType.Star);
-            ApplyPreviewBarBrush(ThemeEngine.AccentColor);
+            PreviewBarFill.Background = ThemeEngine.CreateBatteryBarBrush(ThemeEngine.AccentColor);
         }
     }
 
-    private void ApplyPreviewBarBrush(Color barCol)
+    private void UpdateHandleColorSection()
     {
-        var barGrad = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
-        barGrad.GradientStops.Add(new GradientStop(ColorMath.Lighten(barCol, 0.34), 0));
-        barGrad.GradientStops.Add(new GradientStop(barCol, 1));
-        barGrad.Freeze();
-        PreviewBarFill.Background = barGrad;
+        bool autoHide = _settings.WidgetAutoHide;
+        HandleColorSection.IsEnabled = autoHide;
+        HandleColorSection.Opacity = autoHide ? 1.0 : 0.42;
+
+        HandleColorValueText.Text = (_settings.WidgetHandleColor ?? "theme").ToLowerInvariant() switch
+        {
+            "ice" => L.T("general.handle.ice"),
+            "white" => L.T("general.handle.white"),
+            "gray" => L.T("general.handle.gray"),
+            "custom" => L.T("general.handle.custom"),
+            _ => L.T("general.handle.theme"),
+        };
+
+        HandleCustomWheelWrap.Visibility = autoHide && string.Equals(_settings.WidgetHandleColor, "custom", StringComparison.OrdinalIgnoreCase)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        BuildHandleColorDots();
+    }
+
+    private void BuildHandleColorDots()
+    {
+        if (HandleColorDotsHost is null) return;
+        HandleColorDotsHost.Children.Clear();
+
+        var options = new (string Id, Brush Fill)[]
+        {
+            ("theme", new SolidColorBrush(ThemeEngine.AccentColor)),
+            ("ice", new SolidColorBrush(ColorMath.FromHex("#38BDF8"))),
+            ("white", new SolidColorBrush(ColorMath.FromHex("#F4F4F7"))),
+            ("gray", new SolidColorBrush(ColorMath.FromHex("#8E8E98"))),
+            ("custom", BuildRainbowBrush()),
+        };
+
+        foreach (var (id, fill) in options)
+        {
+            bool selected = string.Equals(_settings.WidgetHandleColor, id, StringComparison.OrdinalIgnoreCase);
+            var ring = new Border
+            {
+                Width = 30,
+                Height = 30,
+                CornerRadius = new CornerRadius(15),
+                Margin = new Thickness(0, 0, 9, 0),
+                Padding = new Thickness(2.5),
+                Cursor = Cursors.Hand,
+                BorderThickness = new Thickness(selected ? 2 : 1),
+                BorderBrush = selected
+                    ? new SolidColorBrush(Colors.White)
+                    : (Brush)FindResource("Badge.Stroke"),
+                Background = Brushes.Transparent,
+                Child = new Ellipse { Fill = fill },
+            };
+
+            string idCopy = id;
+            ring.MouseLeftButtonUp += (_, _) =>
+            {
+                _settings.WidgetHandleColor = idCopy;
+                _settings.Save();
+                UpdateHandleColorSection();
+                GeneralSettingsChanged?.Invoke();
+            };
+
+            HandleColorDotsHost.Children.Add(ring);
+        }
+    }
+
+    private static Brush BuildRainbowBrush()
+    {
+        var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
+        g.GradientStops.Add(new GradientStop(Color.FromRgb(255, 195, 45), 0.0));
+        g.GradientStops.Add(new GradientStop(Color.FromRgb(56, 217, 150), 0.35));
+        g.GradientStops.Add(new GradientStop(Color.FromRgb(56, 189, 248), 0.68));
+        g.GradientStops.Add(new GradientStop(Color.FromRgb(192, 102, 255), 1.0));
+        g.Freeze();
+        return g;
+    }
+
+    private void OnHandleWheelColorChanged(Color color, bool _)
+    {
+        if (_loading) return;
+        _settings.WidgetHandleColor = "custom";
+        _settings.WidgetHandleCustomHex = ColorMath.ToHex(color);
+        HandleCustomSwatch.Background = new SolidColorBrush(color);
+        ScheduleDebouncedSave(broadcastGeneral: true);
     }
 
     private void BuildThemeSwatches()
@@ -436,7 +584,6 @@ public partial class SettingsWindow : Window
             card.MouseLeftButtonUp += (_, _) =>
             {
                 _settings.ThemeId = id;
-                // Never overwrite CustomHex when switching to a preset so the user's saved custom color is always remembered.
                 _settings.Save();
                 UpdateCustomWheelVisibility();
                 ThemeEngine.Apply(_settings);
@@ -587,10 +734,9 @@ public partial class SettingsWindow : Window
         GlassOpacityRow.Visibility = vis;
     }
 
-    private void OnWheelColorChanged(Color color, bool changedHueOrSat)
+    private void OnWheelColorChanged(Color color, bool _)
     {
         if (_loading) return;
-        _ = changedHueOrSat;
 
         _settings.ThemeId = "custom";
         _settings.CustomHex = ColorMath.ToHex(color);
@@ -649,6 +795,7 @@ public partial class SettingsWindow : Window
         L.SetLanguage(_settings.Language);
         _settings.Save();
         ApplyLocalizedText();
+        UpdateHandleColorSection();
         RefreshPreviewAndSelectors();
         BuildHiddenList();
         AppearanceChanged?.Invoke();
@@ -672,50 +819,111 @@ public partial class SettingsWindow : Window
         ScheduleDebouncedSave(broadcastGeneral: true);
     }
 
+    private void OnNotifyPlaceClicked(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        string place = NotifyWindows.IsChecked == true ? "windows" : NotifyOff.IsChecked == true ? "off" : "widget";
+        _settings.NotifyPlace = place;
+        _settings.Save();
+        GeneralSettingsChanged?.Invoke();
+
+        // Fire an instant live preview toast/balloon whenever the user selects Widget or Windows!
+        if (place is "widget" or "windows")
+            PreviewNotificationRequested?.Invoke(place);
+    }
+
     private void OnGeneralOptionChanged(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
         _settings.WidgetEnabled = ChkWidgetEnabled.IsChecked == true;
-        _settings.WidgetAutoHide = ChkWidgetAutoHide.IsChecked == true;
         _settings.WidgetSide = SideLeft.IsChecked == true ? "left" : "right";
-        _settings.NotifyPlace = NotifyWindows.IsChecked == true ? "windows" : NotifyOff.IsChecked == true ? "off" : "widget";
+        _settings.WidgetAutoHide = VisAutoHide.IsChecked == true;
+        _settings.NotifyLowBattery = ChkNotifyLow.IsChecked == true;
         _settings.NotifyFullCharge = ChkNotifyFull.IsChecked == true;
         _settings.NotifySound = ChkNotifySound.IsChecked == true;
         _settings.UsbRefreshMinutes = Int2.IsChecked == true ? 2 : Int10.IsChecked == true ? 10 : IntOff.IsChecked == true ? 0 : 5;
         _settings.DualSenseBtAutoWake = ChkDsWake.IsChecked == true;
 
+        UpdateHandleColorSection();
         _settings.Save();
         GeneralSettingsChanged?.Invoke();
     }
 
-    private async void OnCopyDeviceIdsClick(object sender, RoutedEventArgs e)
+    private void OnReportDeviceClick(object sender, RoutedEventArgs e) => ReportDeviceRequested?.Invoke();
+
+    private void OnOpenDataFolderClick(object sender, RoutedEventArgs e)
     {
-        CopyIdsBtn.IsEnabled = false;
         try
         {
-            string report = await Task.Run(DeviceIdExporter.CaptureAndFormat);
-            Clipboard.SetText(report);
-            CopiedNotice.Visibility = Visibility.Visible;
-            _copyResetTimer.Stop();
-            _copyResetTimer.Start();
+            AppPaths.EnsureDir();
+            Process.Start(new ProcessStartInfo("explorer.exe", AppPaths.DataDir) { UseShellExecute = true });
         }
         catch (Exception ex)
         {
-            Log.Error("SettingsWindow.CopyDeviceIds", ex);
+            Log.Error("SettingsWindow.OpenDataFolder", ex);
         }
-        finally
+    }
+
+    private void OnOpenAboutClick(object sender, RoutedEventArgs e)
+    {
+        _showingAbout = true;
+        ShowActiveTab(animate: true, slideFromX: 16);
+    }
+
+    private void OnAboutBackClick(object sender, RoutedEventArgs e)
+    {
+        _showingAbout = false;
+        ShowActiveTab(animate: true, slideFromX: -12);
+    }
+
+    private void OnOpenGithubClick(object sender, RoutedEventArgs e) => OpenExternalUrl(AppPaths.RepoUrl);
+
+    private void OnOpenReleasesClick(object sender, RoutedEventArgs e) => OpenExternalUrl(AppPaths.ReleasesUrl);
+
+    private void OnReplayTourClick(object sender, RoutedEventArgs e) => ReplayTourRequested?.Invoke();
+
+    private static void OpenExternalUrl(string url)
+    {
+        try
         {
-            CopyIdsBtn.IsEnabled = true;
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Log.Error("SettingsWindow.OpenUrl", ex);
         }
     }
 
     private void OnNavChanged(object sender, RoutedEventArgs e)
     {
-        if (AppearanceTab is null || GeneralTab is null) return;
+        if (AppearanceTab is null || GeneralTab is null || AboutTab is null) return;
         StopHotkeyRecording();
-        bool showAppearance = NavAppearance.IsChecked == true;
+        _showingAbout = false;
+        ShowActiveTab(animate: true, slideFromY: 8);
+    }
+
+    private void ShowActiveTab(bool animate, double slideFromX = 0, double slideFromY = 0)
+    {
+        if (AppearanceTab is null || GeneralTab is null || AboutTab is null) return;
+
+        bool showAppearance = !_showingAbout && NavAppearance.IsChecked == true;
+        GeneralTab.Visibility = !_showingAbout && !showAppearance ? Visibility.Visible : Visibility.Collapsed;
         AppearanceTab.Visibility = showAppearance ? Visibility.Visible : Visibility.Collapsed;
-        GeneralTab.Visibility = showAppearance ? Visibility.Collapsed : Visibility.Visible;
+        AboutTab.Visibility = _showingAbout ? Visibility.Visible : Visibility.Collapsed;
+        ContentScroll?.ScrollToTop();
+
+        if (!animate || ContentStage is null || ContentSlide is null) return;
+
+        var ease = UiMotion.EaseOut;
+        var quint = UiMotion.QuintOut;
+        ContentStage.Opacity = 0;
+        ContentSlide.X = slideFromX;
+        ContentSlide.Y = slideFromY;
+        ContentStage.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(210)) { EasingFunction = ease });
+        if (Math.Abs(slideFromX) > 0.1)
+            ContentSlide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(slideFromX, 0, TimeSpan.FromMilliseconds(240)) { EasingFunction = quint });
+        if (Math.Abs(slideFromY) > 0.1)
+            ContentSlide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(slideFromY, 0, TimeSpan.FromMilliseconds(230)) { EasingFunction = quint });
     }
 
     private void UpdateHotkeyUi(string? warningKey = null)
@@ -800,20 +1008,11 @@ public partial class SettingsWindow : Window
             or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin or Key.None)
             return;
 
-        if (key == Key.Back && Keyboard.Modifiers == ModifierKeys.None)
-        {
-            StopHotkeyRecording();
-            CommitHotkey("");
-            return;
-        }
-
         bool winPressed = Keyboard.IsKeyDown(Key.LWin) || Keyboard.IsKeyDown(Key.RWin);
         if (!HotkeySpec.TryFromWpfKey(Keyboard.Modifiers, key, winPressed, out var spec))
         {
-            // Distinguish blocked system combo vs plain unmodified key press.
-            bool hasMod = Keyboard.Modifiers != ModifierKeys.None || winPressed;
-            if (hasMod)
-                UpdateHotkeyUi("general.hotkeyBlocked");
+            if (Keyboard.Modifiers != ModifierKeys.None || winPressed)
+                StopHotkeyRecording("general.hotkeyBlocked");
             return;
         }
 
@@ -821,36 +1020,26 @@ public partial class SettingsWindow : Window
         CommitHotkey(spec.CanonicalText);
     }
 
-    private void CommitHotkey(string canonical)
+    private void CommitHotkey(string combo)
     {
         string previous = _settings.PanelHotkey;
-        bool ok = HotkeyChangeRequested?.Invoke(canonical) ?? true;
-        if (ok)
+        bool ok = HotkeyChangeRequested?.Invoke(combo) ?? true;
+        if (!ok)
         {
-            _settings.PanelHotkey = canonical;
-            _settings.Save();
-            UpdateHotkeyUi();
-        }
-        else
-        {
-            // Restore previous working shortcut if Windows refused the new one due to another app conflict.
-            _settings.PanelHotkey = previous;
             HotkeyChangeRequested?.Invoke(previous);
             UpdateHotkeyUi("general.hotkeyConflict");
+            return;
         }
+
+        _settings.PanelHotkey = combo;
+        _settings.Save();
+        UpdateHotkeyUi();
     }
 
     private void OnTitleBarDrag(object sender, MouseButtonEventArgs e)
     {
-        if (e.LeftButton == MouseButtonState.Pressed)
-            DragMove();
+        if (e.LeftButton == MouseButtonState.Pressed) DragMove();
     }
 
-    private void OnCloseClick(object sender, RoutedEventArgs e)
-    {
-        StopHotkeyRecording();
-        FlushPendingSave();
-        Hide();
-        _blur?.Sync();
-    }
+    private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
 }

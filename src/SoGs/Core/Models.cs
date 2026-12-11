@@ -31,6 +31,7 @@ public enum ReadingKind
     WiredNoBattery = 1,
     NoData = 2,
     Disconnected = 3,
+    NeedsPermission = 4,
 }
 
 public sealed record BatteryReading(
@@ -95,6 +96,9 @@ public sealed record BatteryReading(
 
     public static BatteryReading Disconnected(ConnectionKind connection, DateTime readUtc, string? note = null) =>
         new(ReadingKind.Disconnected, null, null, false, false, connection, readUtc, note);
+
+    public static BatteryReading NeedsPermission(ConnectionKind connection, DateTime readUtc, string? note = null) =>
+        new(ReadingKind.NeedsPermission, null, null, false, false, connection, readUtc, note);
 }
 
 public sealed record DeviceReading(
@@ -123,4 +127,14 @@ public sealed record MergedDevice(
     string? SecondaryNote = null)
 {
     public int EffectiveLowThreshold(int globalThreshold) => CustomLowThreshold ?? globalThreshold;
+    public bool NeedsPermission => Reading.Kind == ReadingKind.NeedsPermission;
+
+    public string? VendorHex
+    {
+        get
+        {
+            int idx = HardwareId.IndexOf(':');
+            return idx == 4 ? HardwareId[..4].ToUpperInvariant() : null;
+        }
+    }
 }

@@ -233,7 +233,168 @@ public static class UiLogicTests
 
         string tip = TrayController.BuildTooltip(devices);
         Assert.True(tip.Length <= 127, $"Tooltip exceeded 127 chars: {tip.Length}");
-        Assert.Contains("\nDualSense (PS5): %75", tip);
+        Assert.DoesNotContain("SoG's", tip);
+        Assert.Contains("DualSense (PS5): %75", tip);
         Assert.Contains("\nAerox 3 Wireless: %85 ⚡", tip);
+        Assert.Equal("SoG's", TrayController.BuildTooltip(Array.Empty<MergedDevice>()));
+    }
+
+    [Fact]
+    public static void Logos_RecolorPixel_PreservesOlympusGoldAndOutline_AndTintsPurpleAndCyanThemes()
+    {
+        var gold = ColorMath.FromHex("#F5BE41");
+        var purple = ColorMath.FromHex("#B366FF");
+        var cyan = ColorMath.FromHex("#38BDF8");
+
+        // Olympus Gold keeps pixels byte-for-byte identical.
+        Assert.Equal((byte)255, Logos.RecolorPixel(255, 240, 185, 42, gold).A);
+        Assert.Equal(((byte)255, (byte)240, (byte)185, (byte)42), Logos.RecolorPixel(255, 240, 185, 42, gold));
+
+        // Pure black outline stays pure black across all themes.
+        Assert.Equal(((byte)255, (byte)0, (byte)0, (byte)0), Logos.RecolorPixel(255, 0, 0, 0, purple));
+        Assert.Equal(((byte)255, (byte)12, (byte)10, (byte)8), Logos.RecolorPixel(255, 12, 10, 8, cyan));
+
+        // Yellow body recolors cleanly to purple (B > G) and cyan (B > R).
+        var pPx = Logos.RecolorPixel(255, 235, 180, 35, purple);
+        Assert.True(pPx.B > pPx.G && pPx.R > pPx.G, $"Expected purple body pixel, got RGB({pPx.R},{pPx.G},{pPx.B})");
+
+        var cPx = Logos.RecolorPixel(255, 235, 180, 35, cyan);
+        Assert.True(cPx.B > cPx.R && cPx.G > cPx.R, $"Expected cyan body pixel, got RGB({cPx.R},{cPx.G},{cPx.B})");
+    }
+
+    [Fact]
+    public static void ThemeEngine_HandleColorAndBatteryBarGradient_WorkCleanly()
+    {
+        var s = new Settings { WidgetHandleColor = "ice", WidgetHandleCustomHex = "#E84A9F" };
+        Assert.Equal(ColorMath.FromHex("#38BDF8"), ThemeEngine.ResolveHandleColor(s));
+        s.WidgetHandleColor = "white";
+        Assert.Equal(ColorMath.FromHex("#F4F4F7"), ThemeEngine.ResolveHandleColor(s));
+        s.WidgetHandleColor = "gray";
+        Assert.Equal(ColorMath.FromHex("#8E8E98"), ThemeEngine.ResolveHandleColor(s));
+        s.WidgetHandleColor = "custom";
+        Assert.Equal(ColorMath.FromHex("#E84A9F"), ThemeEngine.ResolveHandleColor(s));
+
+        var red = Color.FromRgb(0xFF, 0x54, 0x66);
+        var grad = ThemeEngine.CreateBatteryBarBrush(red);
+        Assert.Equal(4, grad.GradientStops.Count);
+        var leftTip = grad.GradientStops[0].Color;
+        Assert.True(leftTip.R > 240 && leftTip.G > 220 && leftTip.B > 220, "Left edge of battery bar must start luminous white-tinted.");
+        Assert.Equal(red, grad.GradientStops[2].Color);
+    }
+
+    [Fact]
+    public static void PanelWindow_LowBatterySummary_FormatsActiveLowDevicesAndExcludesStaleOrPermission()
+    {
+        L.SetLanguage("tr");
+        var now = DateTime.UtcNow;
+        var s = new Settings { LowBatteryThreshold = 20 };
+
+        var ok = new MergedDevice("a", "Nova 3", "Nova 3", "1038:2269", DeviceKind.Headset,
+            BatteryReading.FromPercent(75, false, ConnectionKind.Dongle, now), true, false, false, null, now);
+        var staleLow = new MergedDevice("b", "Old Mouse", "Old Mouse", "1038:1838", DeviceKind.Mouse,
+            BatteryReading.FromPercent(10, false, ConnectionKind.Dongle, now), false, true, false, null, now);
+        var perm = new MergedDevice("c", "Aerox 3", "Aerox 3", "1038:1838", DeviceKind.Mouse,
+            BatteryReading.NeedsPermission(ConnectionKind.Dongle, now), true, false, false, null, now);
+
+        Assert.Null(PanelWindow.BuildLowBatterySummaryText(new[] { ok, staleLow, perm }, s));
+
+        var low = new MergedDevice("d", "DualSense (PS5)", "DualSense (PS5)", "054C:0CE6", DeviceKind.Controller,
+            BatteryReading.FromPercent(15, false, ConnectionKind.Bluetooth, now), true, false, false, null, now);
+        string? summary = PanelWindow.BuildLowBatterySummaryText(new[] { ok, low, staleLow }, s);
+        Assert.NotNull(summary);
+        Assert.Contains("DualSense (PS5)", summary!);
+        Assert.Contains("%20", summary!);
+    }
+
+    [Fact]
+    public static void NotificationManager_DisconnectAlert_LowToggle_AndSamplePreview_WorkCorrectly()
+    {
+        var now = DateTime.UtcNow;
+        var s = new Settings { LowBatteryThreshold = 20, NotifyPlace = "widget", NotifyLowBattery = false, NotifyConnectDisconnect = true };
+        var fired = new List<AppNotice>();
+        var mgr = new NotificationManager(s, n => fired.Add(n));
+
+        var pad = new MergedDevice("ds", "DualSense (PS5)", "DualSense (PS5)", "054C:0CE6", DeviceKind.Controller,
+            BatteryReading.FromPercent(55, false, ConnectionKind.Bluetooth, now), true, false, false, null, now);
+        mgr.Evaluate(new[] { pad }, isInitialSnapshot: true);
+        Assert.Equal(0, fired.Count);
+
+        // Low battery toggle is OFF -> dropping to 15% must NOT fire LowBattery.
+        var padLow = pad with { Reading = BatteryReading.FromPercent(15, false, ConnectionKind.Bluetooth, now) };
+        mgr.Evaluate(new[] { padLow }, isInitialSnapshot: false);
+        Assert.Equal(0, fired.Count);
+
+        // Device goes offline -> fires Disconnected once.
+        var padOff = pad with { IsConnected = false, IsStaleCache = true };
+        mgr.Evaluate(new[] { padOff }, isInitialSnapshot: false);
+        Assert.Equal(1, fired.Count);
+        Assert.Equal(NoticeKind.Disconnected, fired[0].Kind);
+
+        // Live preview sample notice works even with empty device list.
+        L.SetLanguage("tr");
+        var sample = NotificationManager.BuildSampleNotice(Array.Empty<MergedDevice>());
+        Assert.True(sample.IsPreview);
+        Assert.Contains("Örnek:", sample.Title);
+    }
+
+    [Fact]
+    public static void DeviceReportBuilder_SanitizesSensitiveData_AndExcludesPhonesAndSpeakers()
+    {
+        var now = DateTime.UtcNow;
+        var hints = new List<ManualDeviceHint>
+        {
+            new($"Logitech Superlight S/N:AB12345678 {Environment.UserName}", "82"),
+        };
+        var hid = new List<SoGs.Interop.SniffedHidDevice>
+        {
+            new(0x046D, 0xC547, $"USB Receiver AA:BB:CC:DD:EE:FF {Environment.MachineName}", true,
+                new[] { "UsagePage=0xFF00 Usage=0x0001 In=20 Out=20 Feat=0 MI_02" },
+                new[] { "UP=0xFF00 U=0x0001 len=7: 10FF8100000000" }),
+        };
+        var bt = new List<SoGs.Interop.BluetoothBatteryDevice>
+        {
+            new("11223344", "Galaxy S24 FE", 80, now, true, false, DeviceKind.Unknown, "bt:phone"),
+            new("22334455", "JBL Flip 6 Speaker", 90, now, true, false, DeviceKind.Unknown, "bt:speaker"),
+            new("33445566", "Aerox 3 WL", 70, now, true, true, DeviceKind.Mouse, "bt:aerox"),
+        };
+
+        string report = DeviceReportBuilder.BuildSanitizedReport(
+            hints,
+            Array.Empty<MergedDevice>(),
+            hid,
+            new HashSet<string> { "046D:C547" },
+            bt);
+
+        Assert.Contains("[SELECTED] 046D:C547", report);
+        Assert.Contains("SAMPLE: UP=0xFF00", report);
+        Assert.Contains("Aerox 3 WL", report);
+        Assert.DoesNotContain("Galaxy S24 FE", report);
+        Assert.DoesNotContain("JBL Flip 6 Speaker", report);
+        Assert.DoesNotContain("AA:BB:CC:DD:EE:FF", report);
+        Assert.DoesNotContain("AB12345678", report);
+        if (Environment.UserName.Length >= 3)
+            Assert.DoesNotContain(Environment.UserName, report, StringComparison.OrdinalIgnoreCase);
+        if (Environment.MachineName.Length >= 3)
+            Assert.DoesNotContain(Environment.MachineName, report, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public static void OfflineDevices_NeverDisplayStalePercentageOrProgressBar_InPanelOrWidget()
+    {
+        L.SetLanguage("tr");
+        var now = DateTime.UtcNow;
+
+        var offline = new MergedDevice("ds", "DualSense (PS5)", "DualSense (PS5)", "054C:0CE6", DeviceKind.Controller,
+            BatteryReading.FromPercent(55, false, ConnectionKind.Bluetooth, now.AddHours(-14)),
+            IsConnected: false, IsStaleCache: true, IsPinned: false, CustomLowThreshold: null, LastSeenUtc: now.AddHours(-14));
+
+        Assert.Null(PanelWindow.FormatReadoutSummary(offline));
+        Assert.False(PanelWindow.ShouldShowBatteryBar(offline));
+        Assert.Null(WidgetWindow.FormatDeviceLevel(offline));
+
+        var live = offline with { IsConnected = true, IsStaleCache = false };
+        Assert.Equal("%55", PanelWindow.FormatReadoutSummary(live));
+        Assert.True(PanelWindow.ShouldShowBatteryBar(live));
+        Assert.Equal("%55", WidgetWindow.FormatDeviceLevel(live));
     }
 }

@@ -18,8 +18,7 @@ public sealed class ReadingService
 {
     public static readonly TimeSpan PanelAutoRefreshAge = TimeSpan.FromSeconds(20);
     public static readonly TimeSpan WidgetHoverRefreshAge = TimeSpan.FromSeconds(60);
-    public static readonly TimeSpan ArrivalMinGap = TimeSpan.FromSeconds(10);
-    public static readonly TimeSpan ArrivalSettleDelay = TimeSpan.FromMilliseconds(1500);
+    public static readonly TimeSpan ArrivalDebounceDelay = TimeSpan.FromMilliseconds(850);
 
     private readonly ProviderRegistry _registry;
     private readonly Settings _settings;
@@ -30,12 +29,13 @@ public sealed class ReadingService
     private readonly bool _persistFiles;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly object _stateLock = new();
+    private readonly object _arrivalLock = new();
 
     private List<DeviceReading> _lastLive = new();
     private List<MergedDevice> _current = new();
     private readonly Dictionary<string, int> _transientNoDataMisses = new(StringComparer.OrdinalIgnoreCase);
     private DateTime? _lastFullReadUtc;
-    private DateTime? _lastArrivalUtc;
+    private CancellationTokenSource? _arrivalCts;
 
     public ReadingService(
         ProviderRegistry registry,
@@ -153,12 +153,26 @@ public sealed class ReadingService
 
     public async Task OnDeviceArrivalAsync()
     {
-        var now = _clock.UtcNow;
-        if (_lastArrivalUtc.HasValue && (now - _lastArrivalUtc.Value) < ArrivalMinGap)
-            return;
-        _lastArrivalUtc = now;
+        // Trailing debounce: collapses rapid OS WM_DEVICECHANGE bursts from a single plug/unplug
+        // into one fast refresh (~0.85s), while NEVER swallowing a quick unplug -> replug sequence!
+        CancellationToken token;
+        lock (_arrivalLock)
+        {
+            try { _arrivalCts?.Cancel(); } catch { }
+            try { _arrivalCts?.Dispose(); } catch { }
+            _arrivalCts = new CancellationTokenSource();
+            token = _arrivalCts.Token;
+        }
 
-        await Task.Delay(ArrivalSettleDelay).ConfigureAwait(false);
+        try
+        {
+            await Task.Delay(ArrivalDebounceDelay, token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
         await RefreshFullAsync(force: true).ConfigureAwait(false);
     }
 

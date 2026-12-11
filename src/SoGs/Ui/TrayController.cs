@@ -163,8 +163,8 @@ public sealed class TrayController : IDisposable
         var active = devices.Where(d => d.IsConnected && !d.IsStaleCache && d.Reading.HasLevel).Take(4).ToList();
         if (active.Count == 0) return "SoG's";
 
-        var lines = new List<string>(active.Count + 1) { "SoG's" };
-        int currentLen = lines[0].Length;
+        var lines = new List<string>(active.Count);
+        int currentLen = 0;
 
         foreach (var d in active)
         {
@@ -172,18 +172,19 @@ public sealed class TrayController : IDisposable
                 ? L.FormatPercent(d.Reading.Percent.Value)
                 : d.Reading.Coarse.HasValue ? L.CoarseLabel(d.Reading.Coarse.Value) : "";
             string suffix = d.Reading.IsCharging && !d.Reading.IsFull ? " ⚡" : "";
-            string name = d.DisplayName.Length > 22 ? d.DisplayName[..21] + "…" : d.DisplayName;
+            string name = d.DisplayName.Length > 24 ? d.DisplayName[..23] + "…" : d.DisplayName;
             string line = $"{name}: {val}{suffix}".Trim();
 
+            int added = (lines.Count > 0 ? 1 : 0) + line.Length;
             // WinForms NotifyIcon.Text hard limit is 127 characters (throws if >= 128).
-            if (currentLen + 1 + line.Length > 127)
+            if (currentLen + added > 127)
                 break;
 
             lines.Add(line);
-            currentLen += 1 + line.Length;
+            currentLen += added;
         }
 
-        string tip = string.Join("\n", lines);
+        string tip = lines.Count > 0 ? string.Join("\n", lines) : "SoG's";
         return tip.Length <= 127 ? tip : tip[..124] + "...";
     }
 

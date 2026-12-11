@@ -65,13 +65,40 @@ public static class ThemeEngine
         return Color.FromRgb(r, g, b);
     }
 
+    public static Color ResolveHandleColor(Settings s) => (s.WidgetHandleColor ?? "theme").ToLowerInvariant() switch
+    {
+        "ice" => ColorMath.FromHex("#38BDF8"),
+        "white" => ColorMath.FromHex("#F4F4F7"),
+        "gray" => ColorMath.FromHex("#8E8E98"),
+        "custom" => ColorMath.FromHex(s.WidgetHandleCustomHex),
+        _ => AccentColor,
+    };
+
+    /// <summary>
+    /// Luminous left-white-to-rich-color gradient brush for battery bars (both theme colors and low-battery red).
+    /// </summary>
+    public static LinearGradientBrush CreateBatteryBarBrush(Color barColor)
+    {
+        var grad = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0.5),
+            EndPoint = new Point(1, 0.5),
+        };
+        grad.GradientStops.Add(new GradientStop(ColorMath.Lighten(barColor, 0.90), 0.0));
+        grad.GradientStops.Add(new GradientStop(ColorMath.Lighten(barColor, 0.36), 0.28));
+        grad.GradientStops.Add(new GradientStop(barColor, 0.84));
+        grad.GradientStops.Add(new GradientStop(ColorMath.Darken(barColor, 0.12), 1.0));
+        grad.Freeze();
+        return grad;
+    }
+
     public static Color ResolveBatteryColor(MergedDevice device, Settings settings, Color accent, bool isDark)
     {
         if (device.IsStaleCache)
             return isDark ? Color.FromArgb(140, 255, 255, 255) : Color.FromArgb(140, 0, 0, 0);
 
         if (device.Reading.IsLow(device.EffectiveLowThreshold(settings.LowBatteryThreshold)))
-            return isDark ? Color.FromRgb(0xFF, 0x6B, 0x7A) : Color.FromRgb(0xC4, 0x2B, 0x1C);
+            return isDark ? Color.FromRgb(0xFF, 0x54, 0x66) : Color.FromRgb(0xC4, 0x2B, 0x1C);
 
         if (device.Reading.IsFull)
             return isDark ? Color.FromRgb(0x9E, 0xE3, 0x6B) : Color.FromRgb(0x3B, 0x7A, 0x1E);
@@ -81,7 +108,7 @@ public static class ThemeEngine
             int pct = device.Reading.DisplayFractionPercent();
             if (pct >= 70) return isDark ? Color.FromRgb(0x4A, 0xDE, 0x80) : Color.FromRgb(0x16, 0xA3, 0x4A);
             if (pct >= 30) return isDark ? Color.FromRgb(0xFB, 0xBF, 0x24) : Color.FromRgb(0xD9, 0x77, 0x06);
-            return isDark ? Color.FromRgb(0xFF, 0x6B, 0x7A) : Color.FromRgb(0xC4, 0x2B, 0x1C);
+            return isDark ? Color.FromRgb(0xFF, 0x54, 0x66) : Color.FromRgb(0xC4, 0x2B, 0x1C);
         }
 
         return accent;
@@ -146,7 +173,7 @@ public static class ThemeEngine
         SetBrush(res, "Text.Tertiary", IsDark ? Color.FromArgb(145, 255, 255, 255) : Color.FromArgb(135, 0, 0, 0));
         SetBrush(res, "Divider", IsDark ? Color.FromArgb(24, 255, 255, 255) : Color.FromArgb(20, 0, 0, 0));
         SetBrush(res, "Level.Track", IsDark ? Color.FromArgb(30, 255, 255, 255) : Color.FromArgb(26, 0, 0, 0));
-        SetBrush(res, "Level.Alert", IsDark ? Color.FromRgb(0xFF, 0x6B, 0x7A) : Color.FromRgb(0xC4, 0x2B, 0x1C));
+        SetBrush(res, "Level.Alert", IsDark ? Color.FromRgb(0xFF, 0x54, 0x66) : Color.FromRgb(0xC4, 0x2B, 0x1C));
         SetBrush(res, "Level.Full", IsDark ? Color.FromRgb(0x9E, 0xE3, 0x6B) : Color.FromRgb(0x3B, 0x7A, 0x1E));
         SetBrush(res, "Button.Fill", IsDark ? Color.FromArgb(20, 255, 255, 255) : Color.FromArgb(180, 255, 255, 255));
         SetBrush(res, "Button.Hover", IsDark ? Color.FromArgb(36, 255, 255, 255) : Color.FromArgb(230, 240, 240, 244));
@@ -166,11 +193,20 @@ public static class ThemeEngine
         topGlow.Freeze();
         res["TopGlow"] = topGlow;
 
-        var ember = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
-        ember.GradientStops.Add(new GradientStop(ColorMath.Lighten(AccentColor, 0.36), 0));
-        ember.GradientStops.Add(new GradientStop(AccentColor, 1));
-        ember.Freeze();
-        res["Accent.Ember"] = ember;
+        res["Accent.Ember"] = CreateBatteryBarBrush(AccentColor);
+
+        // Subtle warm top-left radial theme sheen for smoked-glass modals (Settings, Onboarding, Device Report).
+        var modalGlow = new RadialGradientBrush
+        {
+            Center = new Point(0.14, 0.08),
+            GradientOrigin = new Point(0.14, 0.08),
+            RadiusX = 0.72,
+            RadiusY = 0.65,
+        };
+        modalGlow.GradientStops.Add(new GradientStop(ColorMath.WithAlpha(AccentColor, IsDark ? (byte)26 : (byte)16), 0.0));
+        modalGlow.GradientStops.Add(new GradientStop(ColorMath.WithAlpha(AccentColor, 0), 1.0));
+        modalGlow.Freeze();
+        res["Modal.AmbientGlow"] = modalGlow;
 
         Changed?.Invoke();
     }

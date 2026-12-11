@@ -1,0 +1,339 @@
+<Window x:Class="SoGs.Ui.DeviceReportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SoG's — Cihaz bildir"
+        Width="510" Height="560"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None" AllowsTransparency="True" ResizeMode="NoResize"
+        ShowInTaskbar="True" Background="Transparent"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13.5"
+        TextOptions.TextFormattingMode="Display"
+        Foreground="{DynamicResource Text.Primary}">
+
+    <Window.Resources>
+        <Style x:Key="PrimaryBtn" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Padding" Value="18,9" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource Accent.Foreground}" />
+            <Setter Property="Background" Value="{DynamicResource Accent}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="9" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" RenderTransformOrigin="0.5,0.5">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.90" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="RenderTransform">
+                                    <Setter.Value>
+                                        <ScaleTransform ScaleX="0.97" ScaleY="0.97" />
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="GhostBtn" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Padding" Value="14,8" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+            <Setter Property="Background" Value="{DynamicResource Button.Fill}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Badge.Stroke}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="8" Padding="{TemplateBinding Padding}"
+                                Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Button.Hover}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="TextLinkBtn" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <ContentPresenter VerticalAlignment="Center" />
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Opacity" Value="0.82" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="InfoTile" TargetType="Border">
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="Background" Value="{DynamicResource Card.Fill}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Card.Stroke}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+    </Window.Resources>
+
+    <Border x:Name="RootBorder" CornerRadius="16"
+            Background="{DynamicResource Window.Tint}"
+            BorderBrush="{DynamicResource Window.Stroke}"
+            BorderThickness="1" ClipToBounds="True"
+            RenderTransformOrigin="0.5,0.5">
+        <Border.RenderTransform>
+            <ScaleTransform x:Name="RootScale" ScaleX="1" ScaleY="1" />
+        </Border.RenderTransform>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="48" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Rectangle Grid.RowSpan="4" Fill="{DynamicResource Modal.AmbientGlow}" IsHitTestVisible="False" />
+
+            <Rectangle Grid.Row="0" Height="2" Fill="{DynamicResource TopGlow}" Opacity="0.9" />
+
+            <!-- Draggable Header -->
+            <Border Grid.Row="1" Background="Transparent" MouseLeftButtonDown="OnDragWindow" Padding="20,0,18,0">
+                <DockPanel>
+                    <Button x:Name="CancelTopBtn" DockPanel.Dock="Right" Style="{StaticResource TextLinkBtn}"
+                            Content="İptal" FontSize="13" Click="OnCancelClick" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <ContentPresenter x:Name="HeaderLogoSlot" Width="20" Height="20" VerticalAlignment="Center" />
+                        <TextBlock Text="SoG's" FontSize="15" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        <Ellipse Width="5" Height="5" Margin="5,2,0,0" Fill="{DynamicResource Accent}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Step Content Stage -->
+            <ScrollViewer x:Name="StepScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="22,6,18,12">
+                <Grid x:Name="StepStage">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="StepSlide" X="0" />
+                    </Grid.RenderTransform>
+
+                    <!-- STEP 1: Intro + Optional Missing Device Entry -->
+                    <StackPanel x:Name="Step1Panel">
+                        <TextBlock x:Name="LblS1Title" Text="Cihaz bildir" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,8" />
+                        <TextBlock x:Name="LblS1Body" FontSize="13" Foreground="{DynamicResource Text.Secondary}" TextWrapping="Wrap" Margin="0,0,0,16" />
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <TextBlock x:Name="LblMissingTitle" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
+                            <TextBlock x:Name="LblMissingOpt" FontSize="12" Foreground="{DynamicResource Text.Tertiary}" Margin="7,1,0,0" />
+                        </StackPanel>
+
+                        <StackPanel x:Name="ManualRowsHost" />
+
+                        <Button x:Name="AddRowBtn" Style="{StaticResource TextLinkBtn}" HorizontalAlignment="Left" Margin="0,4,0,16" Click="OnAddManualRowClick">
+                            <TextBlock x:Name="LblAddRow" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource Accent.Text}" />
+                        </Button>
+
+                        <Border Style="{StaticResource InfoTile}" Margin="0,0,0,9">
+                            <DockPanel>
+                                <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="9" Margin="0,0,12,0"
+                                        Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1">
+                                    <Path Width="16" Height="16" Stretch="Uniform" Stroke="{DynamicResource Text.Secondary}" StrokeThickness="1.7"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Data="M12,3 L12,11 M7.5,5.8 A7.5,7.5 0 1,0 16.5,5.8" />
+                                </Border>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="LblTipPowerTitle" FontWeight="SemiBold" FontSize="13" />
+                                    <TextBlock x:Name="LblTipPowerBody" FontSize="12" Foreground="{DynamicResource Text.Tertiary}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource InfoTile}">
+                            <DockPanel>
+                                <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="9" Margin="0,0,12,0"
+                                        Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1">
+                                    <Path Width="16" Height="16" Stretch="Uniform" Stroke="{DynamicResource Text.Secondary}" StrokeThickness="1.7"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Data="M3,5 L21,5 L21,16 L3,16 Z M8,20 L16,20 M12,16 L12,20" />
+                                </Border>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="LblTipSwTitle" FontWeight="SemiBold" FontSize="13" />
+                                    <TextBlock x:Name="LblTipSwBody" FontSize="12" Foreground="{DynamicResource Text.Tertiary}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- STEP 2: 30-Second Passive Countdown -->
+                    <StackPanel x:Name="Step2Panel" Visibility="Collapsed">
+                        <TextBlock x:Name="LblS2Title" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,6" />
+                        <TextBlock x:Name="LblS2Body" FontSize="13" Foreground="{DynamicResource Text.Secondary}" TextWrapping="Wrap" Margin="0,0,0,18" />
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <TextBlock x:Name="CountdownNumber" Text="30" FontSize="38" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
+                            <TextBlock x:Name="LblSecondsUnit" Text="saniye" FontSize="14" Foreground="{DynamicResource Text.Tertiary}" VerticalAlignment="Bottom" Margin="8,0,0,7" />
+                        </StackPanel>
+
+                        <Grid Height="6" Margin="0,0,0,12">
+                            <Border CornerRadius="3" Background="{DynamicResource Level.Track}" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition x:Name="ListenProgFill" Width="0*" />
+                                    <ColumnDefinition x:Name="ListenProgRest" Width="100*" />
+                                </Grid.ColumnDefinitions>
+                                <Border x:Name="ListenProgBar" Grid.Column="0" CornerRadius="3" Background="{DynamicResource Accent.Ember}" />
+                            </Grid>
+                        </Grid>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
+                            <Ellipse x:Name="TrafficDot" Width="8" Height="8" Fill="{DynamicResource Accent}" Margin="0,1,8,0" VerticalAlignment="Center" />
+                            <TextBlock x:Name="TrafficStatusText" FontSize="12.5" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" />
+                        </StackPanel>
+
+                        <UniformGrid Columns="3" Margin="0,0,-8,14">
+                            <Border Style="{StaticResource InfoTile}" Margin="0,0,8,0">
+                                <StackPanel>
+                                    <ContentPresenter x:Name="HintMouseIcon" Width="18" Height="18" HorizontalAlignment="Left" Margin="0,0,0,8" />
+                                    <TextBlock x:Name="LblHintMouse" FontSize="12" Foreground="{DynamicResource Text.Secondary}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource InfoTile}" Margin="0,0,8,0">
+                                <StackPanel>
+                                    <ContentPresenter x:Name="HintKeysIcon" Width="18" Height="18" HorizontalAlignment="Left" Margin="0,0,0,8" />
+                                    <TextBlock x:Name="LblHintKeys" FontSize="12" Foreground="{DynamicResource Text.Secondary}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource InfoTile}" Margin="0,0,8,0">
+                                <StackPanel>
+                                    <ContentPresenter x:Name="HintHeadsetIcon" Width="18" Height="18" HorizontalAlignment="Left" Margin="0,0,0,8" />
+                                    <TextBlock x:Name="LblHintHeadset" FontSize="12" Foreground="{DynamicResource Text.Secondary}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+
+                        <TextBlock x:Name="LblPasswordWarn" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <!-- STEP 3: Found Devices (Supported + Selectable Unsupported) -->
+                    <StackPanel x:Name="Step3Panel" Visibility="Collapsed">
+                        <TextBlock x:Name="LblS3Title" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,6" />
+                        <TextBlock x:Name="LblS3Body" FontSize="13" Foreground="{DynamicResource Text.Secondary}" TextWrapping="Wrap" Margin="0,0,0,14" />
+
+                        <TextBlock x:Name="LblSupportedHeading" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Text.Tertiary}" Margin="0,0,0,6" />
+                        <StackPanel x:Name="SupportedListHost" Margin="0,0,0,12" />
+
+                        <TextBlock x:Name="LblUnsupportedHeading" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Text.Tertiary}" Margin="0,0,0,6" />
+                        <StackPanel x:Name="UnsupportedListHost" Margin="0,0,0,10" />
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent}" Margin="0,0,5,0" VerticalAlignment="Center" />
+                            <TextBlock x:Name="LblLegendSent" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" Margin="0,0,14,0" />
+                            <Ellipse Width="7" Height="7" Stroke="{DynamicResource Text.Tertiary}" StrokeThickness="1.3" Margin="0,0,5,0" VerticalAlignment="Center" />
+                            <TextBlock x:Name="LblLegendNone" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" />
+                        </StackPanel>
+
+                        <Border x:Name="NoTrafficWarnBox" Visibility="Collapsed" CornerRadius="9" Padding="11,8" Margin="0,0,0,10"
+                                Background="{DynamicResource Accent.Soft}" BorderBrush="{DynamicResource Tile.Stroke}" BorderThickness="1">
+                            <TextBlock x:Name="LblNoTrafficWarn" FontSize="12" Foreground="{DynamicResource Text.Primary}" TextWrapping="Wrap" />
+                        </Border>
+
+                        <TextBlock x:Name="LblS3Footnote" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <!-- STEP 4: Privacy Review & Submission Method -->
+                    <StackPanel x:Name="Step4Panel" Visibility="Collapsed">
+                        <TextBlock x:Name="LblS4Title" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,6" />
+                        <TextBlock x:Name="LblS4Includes" FontSize="13" Foreground="{DynamicResource Text.Secondary}" Margin="0,0,0,8" />
+
+                        <StackPanel Margin="2,0,0,12">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                                <TextBlock Text="✓" Foreground="{DynamicResource Accent.Text}" FontWeight="Bold" Margin="0,0,8,0" />
+                                <TextBlock x:Name="LblIncDevices" FontSize="12.5" Foreground="{DynamicResource Text.Primary}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                                <TextBlock Text="✓" Foreground="{DynamicResource Accent.Text}" FontWeight="Bold" Margin="0,0,8,0" />
+                                <TextBlock x:Name="LblIncPackets" FontSize="12.5" Foreground="{DynamicResource Text.Primary}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="✓" Foreground="{DynamicResource Accent.Text}" FontWeight="Bold" Margin="0,0,8,0" />
+                                <TextBlock x:Name="LblIncVersions" FontSize="12.5" Foreground="{DynamicResource Text.Primary}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <Border Style="{StaticResource InfoTile}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock x:Name="LblStrippedTitle" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,6" />
+                                <UniformGrid Columns="2" Margin="0,0,0,4">
+                                    <TextBlock x:Name="LblStripSerial" FontSize="12" Foreground="{DynamicResource Text.Tertiary}" Margin="0,0,8,3" />
+                                    <TextBlock x:Name="LblStripBtAddr" FontSize="12" Foreground="{DynamicResource Text.Tertiary}" Margin="0,0,0,3" />
+                                    <TextBlock x:Name="LblStripPc" FontSize="12" Foreground="{DynamicResource Text.Tertiary}" Margin="0,0,8,3" />
+                                    <TextBlock x:Name="LblStripUser" FontSize="12" Foreground="{DynamicResource Text.Tertiary}" Margin="0,0,0,3" />
+                                </UniformGrid>
+                                <TextBlock x:Name="LblStripNonPeriph" FontSize="12" Foreground="{DynamicResource Text.Tertiary}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <Button Style="{StaticResource TextLinkBtn}" HorizontalAlignment="Left" Margin="0,0,0,14" Click="OnOpenNotepadClick">
+                            <TextBlock x:Name="LblOpenNotepad" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource Accent.Text}" />
+                        </Button>
+
+                        <TextBlock x:Name="LblMethodHeading" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8" />
+                        <UniformGrid Columns="2" Margin="0,0,-10,0">
+                            <Border x:Name="MethodGithubCard" CornerRadius="10" Padding="12,10" Margin="0,0,10,0" Cursor="Hand"
+                                    Background="{DynamicResource Accent.Soft}" BorderBrush="{DynamicResource Accent}" BorderThickness="1.3"
+                                    MouseLeftButtonUp="OnSelectGithubMethod">
+                                <StackPanel>
+                                    <TextBlock x:Name="LblMethodGithub" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,3" />
+                                    <TextBlock x:Name="LblMethodGithubDesc" FontSize="11.5" Foreground="{DynamicResource Text.Secondary}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                            <Border x:Name="MethodLocalCard" CornerRadius="10" Padding="12,10" Margin="0,0,10,0" Cursor="Hand"
+                                    Background="{DynamicResource Card.Fill}" BorderBrush="{DynamicResource Card.Stroke}" BorderThickness="1"
+                                    MouseLeftButtonUp="OnSelectLocalMethod">
+                                <StackPanel>
+                                    <TextBlock x:Name="LblMethodLocal" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,3" />
+                                    <TextBlock x:Name="LblMethodLocalDesc" FontSize="11.5" Foreground="{DynamicResource Text.Secondary}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+
+                        <TextBlock x:Name="DoneStatusText" Visibility="Collapsed" FontSize="12" FontWeight="Medium"
+                                   Foreground="{DynamicResource Level.Full}" Margin="0,10,0,0" />
+                    </StackPanel>
+                </Grid>
+            </ScrollViewer>
+
+            <!-- Footer: Step Dots + Navigation Buttons -->
+            <Border Grid.Row="3" BorderBrush="{DynamicResource Divider}" BorderThickness="0,1,0,0" Padding="20,12">
+                <DockPanel>
+                    <StackPanel x:Name="StepDotsHost" DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" />
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button x:Name="BackBtn" Style="{StaticResource TextLinkBtn}" Margin="0,0,14,0" Visibility="Collapsed" Click="OnBackClick" />
+                        <Button x:Name="SecondaryActionBtn" Style="{StaticResource GhostBtn}" Margin="0,0,8,0" Visibility="Collapsed" Click="OnSecondaryActionClick" />
+                        <Button x:Name="PrimaryActionBtn" Style="{StaticResource PrimaryBtn}" Click="OnPrimaryActionClick" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="clr-namespace:SoGs.Ui"
         Title="SoG's — Ayarlar"
-        Width="760" Height="580" MinWidth="680" MinHeight="500"
+        Width="770" Height="600" MinWidth="690" MinHeight="520"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None" AllowsTransparency="True" ResizeMode="CanMinimize"
         ShowInTaskbar="True" Background="Transparent"
@@ -108,25 +108,31 @@
             <Setter Property="BorderThickness" Value="1" />
         </Style>
 
-        <Style x:Key="PrimaryBtn" TargetType="Button">
+        <Style x:Key="ActionRowBtn" TargetType="Button">
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Padding" Value="14,8" />
-            <Setter Property="FontSize" Value="12.5" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{DynamicResource Accent.Foreground}" />
-            <Setter Property="Background" Value="{DynamicResource Accent}" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Margin" Value="0,0,0,8" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" CornerRadius="8" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Border x:Name="Bd" CornerRadius="10" Padding="12,10"
+                                Background="{DynamicResource Badge.Fill}"
+                                BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1"
+                                RenderTransformOrigin="0.5,0.5">
+                            <ContentPresenter />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.88" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Button.Hover}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Tile.Stroke}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.72" />
+                                <Setter TargetName="Bd" Property="RenderTransform">
+                                    <Setter.Value>
+                                        <ScaleTransform ScaleX="0.985" ScaleY="0.985" />
+                                    </Setter.Value>
+                                </Setter>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -162,13 +168,22 @@
     <Border x:Name="RootBorder" CornerRadius="16"
             Background="{DynamicResource Window.Tint}"
             BorderBrush="{DynamicResource Window.Stroke}"
-            BorderThickness="1" ClipToBounds="True">
+            BorderThickness="1" ClipToBounds="True"
+            RenderTransformOrigin="0.5,0.5">
+        <Border.RenderTransform>
+            <ScaleTransform x:Name="RootScale" ScaleX="1" ScaleY="1" />
+        </Border.RenderTransform>
+
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="44" />
                 <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
+
+            <!-- Subtle warm top-left radial theme sheen over smoked dark glass -->
+            <Rectangle Grid.RowSpan="4" Fill="{DynamicResource Modal.AmbientGlow}" IsHitTestVisible="False" />
 
             <Rectangle Grid.Row="0" Height="2" Fill="{DynamicResource TopGlow}" Opacity="0.9" />
 
@@ -208,14 +223,14 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Left Navigation Sidebar + Live Mini Card Preview -->
+                <!-- Left Navigation Sidebar (General on top, Appearance below) + Live Mini Preview -->
                 <Border Grid.Column="0" BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,1,0" Padding="12,14">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Top">
-                            <RadioButton x:Name="NavAppearance" Style="{StaticResource NavBtn}" GroupName="SettingsNav"
-                                         IsChecked="True" Checked="OnNavChanged" Content="Görünüm" />
                             <RadioButton x:Name="NavGeneral" Style="{StaticResource NavBtn}" GroupName="SettingsNav"
-                                         Checked="OnNavChanged" Content="Genel" />
+                                         IsChecked="True" Checked="OnNavChanged" Content="Genel" />
+                            <RadioButton x:Name="NavAppearance" Style="{StaticResource NavBtn}" GroupName="SettingsNav"
+                                         Checked="OnNavChanged" Content="Görünüm" />
                         </StackPanel>
 
                         <!-- Live Mini Preview anchored at bottom of sidebar (bound to live connected device) -->
@@ -233,14 +248,14 @@
                                 <TextBlock x:Name="PreviewDeviceName" Text="Bağlı cihaz bulunamadı" FontSize="12"
                                            TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Text.Secondary}" Margin="0,7,0,4" />
                                 <StackPanel x:Name="PreviewBadgeSlot" Orientation="Horizontal" Margin="0,0,0,7" />
-                                <Grid Height="5">
-                                    <Border CornerRadius="2.5" Background="{DynamicResource Level.Track}" />
+                                <Grid Height="6">
+                                    <Border CornerRadius="3" Background="{DynamicResource Level.Track}" />
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition x:Name="PreviewBarColFill" Width="65*" />
                                             <ColumnDefinition x:Name="PreviewBarColEmpty" Width="35*" />
                                         </Grid.ColumnDefinitions>
-                                        <Border x:Name="PreviewBarFill" Grid.Column="0" CornerRadius="2.5" Background="{DynamicResource Accent.Ember}" />
+                                        <Border x:Name="PreviewBarFill" Grid.Column="0" CornerRadius="3" Background="{DynamicResource Accent.Ember}" />
                                     </Grid>
                                 </Grid>
                             </StackPanel>
@@ -249,10 +264,257 @@
                 </Border>
 
                 <!-- Right Scrollable Tab Content -->
-                <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="18,16,10,16">
-                    <Grid>
-                        <!-- TAB 1: APPEARANCE (GÖRÜNÜM) -->
-                        <StackPanel x:Name="AppearanceTab">
+                <ScrollViewer x:Name="ContentScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="18,16,10,16">
+                    <Grid x:Name="ContentStage">
+                        <Grid.RenderTransform>
+                            <TranslateTransform x:Name="ContentSlide" X="0" Y="0" />
+                        </Grid.RenderTransform>
+
+                        <!-- TAB 1: GENERAL (GENEL — default first tab) -->
+                        <StackPanel x:Name="GeneralTab">
+
+                            <!-- Language & Autostart -->
+                            <Border Style="{StaticResource SectionCard}">
+                                <StackPanel>
+                                    <TextBlock x:Name="LblLanguage" Text="Dil" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,8" />
+                                    <Border CornerRadius="9" Padding="3" Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1" Margin="0,0,0,14">
+                                        <UniformGrid Columns="3">
+                                            <RadioButton x:Name="LangAuto" Style="{StaticResource SegBtn}" GroupName="LangGrp" Checked="OnLanguageChanged" />
+                                            <RadioButton x:Name="LangTr" Style="{StaticResource SegBtn}" GroupName="LangGrp" Checked="OnLanguageChanged" />
+                                            <RadioButton x:Name="LangEn" Style="{StaticResource SegBtn}" GroupName="LangGrp" Checked="OnLanguageChanged" />
+                                        </UniformGrid>
+                                    </Border>
+
+                                    <DockPanel>
+                                        <CheckBox x:Name="ChkAutostart" DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Click="OnAutostartToggled" />
+                                        <TextBlock x:Name="LblStartup" Text="Windows açılışında otomatik başlat" VerticalAlignment="Center" Foreground="{DynamicResource Text.Secondary}" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Global Keyboard Shortcut -->
+                            <Border Style="{StaticResource SectionCard}">
+                                <StackPanel>
+                                    <TextBlock x:Name="LblHotkey" Text="Panel kısayolu" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                    <TextBlock x:Name="LblHotkeyDesc" Text="İstediğin herhangi bir pencereden SoG's panelini açıp kapatır." FontSize="11.5"
+                                               Foreground="{DynamicResource Text.Tertiary}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button x:Name="HotkeyResetBtn" Style="{StaticResource SoftBtn}" Content="Varsayılan" Margin="6,0,0,0" Click="OnHotkeyResetClick" />
+                                            <Button x:Name="HotkeyClearBtn" Style="{StaticResource SoftBtn}" Content="Kaldır" Margin="6,0,0,0" Click="OnHotkeyClearClick" />
+                                        </StackPanel>
+                                        <Button x:Name="HotkeyRecordBtn" Cursor="Hand" Focusable="False" Click="OnHotkeyRecordClick" HorizontalContentAlignment="Left">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border x:Name="Bd" CornerRadius="8" Padding="12,7"
+                                                            Background="{DynamicResource Badge.Fill}"
+                                                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+                                                        <ContentPresenter VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Button.Hover}" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                            <TextBlock x:Name="HotkeyDisplayText" Text="Ctrl + Alt + B" FontSize="12.5" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource Text.Primary}" />
+                                        </Button>
+                                    </DockPanel>
+                                    <TextBlock x:Name="HotkeyStatusText" FontSize="11.5" Foreground="{DynamicResource Level.Alert}"
+                                               TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Notifications -->
+                            <Border Style="{StaticResource SectionCard}">
+                                <StackPanel>
+                                    <TextBlock x:Name="LblNotifySec" Text="Bildirimler" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,10" />
+
+                                    <TextBlock x:Name="LblNotifyPlace" Text="Bağlanma ve bağlantının kesilmesi" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource Text.Primary}" />
+                                    <TextBlock x:Name="LblNotifyPlaceDesc" Text="Bağlanırken veya bağlantı kesilirken cihaz ve pil bilgisi" FontSize="11.5"
+                                               Foreground="{DynamicResource Text.Tertiary}" Margin="0,1,0,8" />
+                                    <Border CornerRadius="9" Padding="3" Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1" Margin="0,0,0,14">
+                                        <UniformGrid Columns="3">
+                                            <RadioButton x:Name="NotifyWidget" Style="{StaticResource SegBtn}" GroupName="NotifyGrp" Click="OnNotifyPlaceClicked" />
+                                            <RadioButton x:Name="NotifyWindows" Style="{StaticResource SegBtn}" GroupName="NotifyGrp" Click="OnNotifyPlaceClicked" />
+                                            <RadioButton x:Name="NotifyOff" Style="{StaticResource SegBtn}" GroupName="NotifyGrp" Click="OnNotifyPlaceClicked" />
+                                        </UniformGrid>
+                                    </Border>
+
+                                    <DockPanel Margin="0,0,0,12">
+                                        <CheckBox x:Name="ChkNotifySound" DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Click="OnGeneralOptionChanged" />
+                                        <StackPanel Margin="0,0,12,0">
+                                            <TextBlock x:Name="LblNotifySound" Text="Uyarı sesleri" Foreground="{DynamicResource Text.Primary}" />
+                                            <TextBlock x:Name="LblNotifySoundDesc" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" TextWrapping="Wrap" Margin="0,1,0,0" />
+                                        </StackPanel>
+                                    </DockPanel>
+
+                                    <DockPanel Margin="0,0,0,12">
+                                        <CheckBox x:Name="ChkNotifyLow" DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Click="OnGeneralOptionChanged" />
+                                        <StackPanel Margin="0,0,12,0">
+                                            <TextBlock x:Name="LblNotifyLow" Text="Düşük pilde uyar" Foreground="{DynamicResource Text.Primary}" />
+                                            <TextBlock x:Name="LblNotifyLowDesc" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" TextWrapping="Wrap" Margin="0,1,0,0" />
+                                        </StackPanel>
+                                    </DockPanel>
+
+                                    <DockPanel Margin="0,0,0,12">
+                                        <CheckBox x:Name="ChkNotifyFull" DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Click="OnGeneralOptionChanged" />
+                                        <TextBlock x:Name="LblNotifyFull" Text="Tam şarj (%100) bildirimi" VerticalAlignment="Center" Foreground="{DynamicResource Text.Primary}" />
+                                    </DockPanel>
+
+                                    <Border Height="1" Background="{DynamicResource Divider}" Margin="0,0,0,12" />
+
+                                    <DockPanel Margin="0,0,0,2">
+                                        <TextBlock x:Name="LblLowThreshold" Text="Düşük pil uyarı eşiği" FontSize="12.5" Foreground="{DynamicResource Text.Primary}" />
+                                        <TextBlock x:Name="LowThresholdText" Text="%20" DockPanel.Dock="Right" HorizontalAlignment="Right" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Accent.Text}" />
+                                    </DockPanel>
+                                    <TextBlock x:Name="LblLowThresholdDesc" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" Margin="0,0,0,6" />
+                                    <Slider x:Name="LowThresholdSlider" Minimum="5" Maximum="50" Value="20" IsSnapToTickEnabled="True" TickFrequency="1"
+                                            ValueChanged="OnThresholdChanged" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Edge Widget -->
+                            <Border Style="{StaticResource SectionCard}">
+                                <StackPanel>
+                                    <TextBlock x:Name="LblWidgetSec" Text="Kenar Widget'ı" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,10" />
+                                    <DockPanel Margin="0,0,0,12">
+                                        <CheckBox x:Name="ChkWidgetEnabled" DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Click="OnGeneralOptionChanged" />
+                                        <StackPanel Margin="0,0,12,0">
+                                            <TextBlock x:Name="LblWidgetEnable" Text="Kenar widget'ını göster" Foreground="{DynamicResource Text.Primary}" />
+                                            <TextBlock x:Name="LblWidgetEnableDesc" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" Margin="0,1,0,0" />
+                                        </StackPanel>
+                                    </DockPanel>
+
+                                    <DockPanel Margin="0,0,0,10">
+                                        <Border DockPanel.Dock="Right" Width="136" CornerRadius="9" Padding="3" Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1">
+                                            <UniformGrid Columns="2">
+                                                <RadioButton x:Name="SideLeft" Style="{StaticResource SegBtn}" Padding="8,4" GroupName="SideGrp" Checked="OnGeneralOptionChanged" />
+                                                <RadioButton x:Name="SideRight" Style="{StaticResource SegBtn}" Padding="8,4" GroupName="SideGrp" Checked="OnGeneralOptionChanged" />
+                                            </UniformGrid>
+                                        </Border>
+                                        <TextBlock x:Name="LblWidgetSide" Text="Ekran kenarı" VerticalAlignment="Center" Foreground="{DynamicResource Text.Secondary}" />
+                                    </DockPanel>
+
+                                    <DockPanel Margin="0,0,0,12">
+                                        <Border DockPanel.Dock="Right" Width="216" CornerRadius="9" Padding="3" Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1">
+                                            <UniformGrid Columns="2">
+                                                <RadioButton x:Name="VisAlways" Style="{StaticResource SegBtn}" Padding="8,4" GroupName="VisGrp" Checked="OnGeneralOptionChanged" />
+                                                <RadioButton x:Name="VisAutoHide" Style="{StaticResource SegBtn}" Padding="8,4" GroupName="VisGrp" Checked="OnGeneralOptionChanged" />
+                                            </UniformGrid>
+                                        </Border>
+                                        <TextBlock x:Name="LblWidgetVisibility" Text="Görünürlük" VerticalAlignment="Center" Foreground="{DynamicResource Text.Secondary}" />
+                                    </DockPanel>
+
+                                    <!-- Handle Color Picker (active when Auto-hide is selected) -->
+                                    <StackPanel x:Name="HandleColorSection">
+                                        <DockPanel Margin="0,0,0,8">
+                                            <TextBlock x:Name="HandleColorValueText" DockPanel.Dock="Right" FontSize="11.5"
+                                                       Foreground="{DynamicResource Text.Tertiary}" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="LblHandleColor" Text="Tutamacın rengi" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <StackPanel x:Name="HandleColorDotsHost" Orientation="Horizontal" Margin="0,0,0,4" />
+
+                                        <!-- Compact Custom Handle Color Wheel (expands smoothly when custom circle is chosen) -->
+                                        <Border x:Name="HandleCustomWheelWrap" Visibility="Collapsed" Margin="0,8,0,0" Padding="10"
+                                                CornerRadius="10" Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <ui:ColorWheelControl x:Name="HandleColorWheel" Width="116" Height="116" Margin="0,0,14,0" />
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <Border x:Name="HandleCustomSwatch" Width="38" Height="22" CornerRadius="7"
+                                                            BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1" HorizontalAlignment="Left" Margin="0,0,0,6" />
+                                                    <TextBlock x:Name="LblHandleSelected" Text="Seçili renk" FontSize="12" Foreground="{DynamicResource Text.Secondary}" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Refresh & Hardware -->
+                            <Border Style="{StaticResource SectionCard}">
+                                <StackPanel>
+                                    <TextBlock x:Name="LblHardwareSec" Text="Yenileme ve Donanım" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,10" />
+                                    <TextBlock x:Name="LblUsbInterval" Text="Arka planda yenileme sıklığı" FontSize="12" Foreground="{DynamicResource Text.Tertiary}" Margin="0,0,0,6" />
+                                    <Border CornerRadius="9" Padding="3" Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1" Margin="0,0,0,12">
+                                        <UniformGrid Columns="4">
+                                            <RadioButton x:Name="Int2" Style="{StaticResource SegBtn}" GroupName="IntGrp" Checked="OnGeneralOptionChanged" />
+                                            <RadioButton x:Name="Int5" Style="{StaticResource SegBtn}" GroupName="IntGrp" Checked="OnGeneralOptionChanged" />
+                                            <RadioButton x:Name="Int10" Style="{StaticResource SegBtn}" GroupName="IntGrp" Checked="OnGeneralOptionChanged" />
+                                            <RadioButton x:Name="IntOff" Style="{StaticResource SegBtn}" GroupName="IntGrp" Checked="OnGeneralOptionChanged" />
+                                        </UniformGrid>
+                                    </Border>
+
+                                    <DockPanel>
+                                        <CheckBox x:Name="ChkDsWake" DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Click="OnGeneralOptionChanged" />
+                                        <StackPanel Margin="0,0,12,0">
+                                            <TextBlock x:Name="LblDsWake" Text="DualSense Bluetooth pilini otomatik oku" Foreground="{DynamicResource Text.Secondary}" />
+                                            <TextBlock x:Name="LblDsWakeDesc" Text="Steam açık değilken de pil yüzdesini okur; cihaz ayarlarına dokunmaz." FontSize="11.5"
+                                                       Foreground="{DynamicResource Text.Tertiary}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Hidden Devices (Friendly Names, Frozen while hidden) -->
+                            <Border Style="{StaticResource SectionCard}">
+                                <StackPanel>
+                                    <TextBlock x:Name="LblHiddenSec" Text="Gizli Cihazlar" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,8" />
+                                    <StackPanel x:Name="HiddenDevicesHost" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Advanced: Report Device Wizard, Open Data Folder, About & Licenses -->
+                            <Border Style="{StaticResource SectionCard}">
+                                <StackPanel>
+                                    <TextBlock x:Name="LblAdvancedSec" Text="Gelişmiş" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,10" />
+
+                                    <Button x:Name="ReportDeviceBtn" Style="{StaticResource ActionRowBtn}" Click="OnReportDeviceClick">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="↗" FontSize="13" Foreground="{DynamicResource Text.Tertiary}" VerticalAlignment="Center" Margin="8,0,2,0" />
+                                            <Path DockPanel.Dock="Left" Width="15" Height="15" Margin="0,0,11,0" Stretch="Uniform" VerticalAlignment="Center"
+                                                  Stroke="{DynamicResource Accent.Text}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  Data="M12,3 L12,15 M7,10 L12,15 L17,10 M4,19 L20,19" />
+                                            <StackPanel>
+                                                <TextBlock x:Name="LblReportDevice" Text="Cihaz bildir" FontWeight="Medium" Foreground="{DynamicResource Text.Primary}" />
+                                                <TextBlock x:Name="LblReportDeviceDesc" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" Margin="0,1,0,0" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Button>
+
+                                    <Button x:Name="OpenDataFolderBtn" Style="{StaticResource ActionRowBtn}" Click="OnOpenDataFolderClick">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="↗" FontSize="13" Foreground="{DynamicResource Text.Tertiary}" VerticalAlignment="Center" Margin="8,0,2,0" />
+                                            <Path DockPanel.Dock="Left" Width="15" Height="15" Margin="0,0,11,0" Stretch="Uniform" VerticalAlignment="Center"
+                                                  Stroke="{DynamicResource Text.Secondary}" StrokeThickness="1.7" StrokeLineJoin="Round"
+                                                  Data="M3,6 C3,5 3.8,4 4.8,4 L9.5,4 L11.5,6.5 L19.2,6.5 C20.2,6.5 21,7.3 21,8.3 L21,18.2 C21,19.2 20.2,20 19.2,20 L4.8,20 C3.8,20 3,19.2 3,18.2 Z" />
+                                            <StackPanel>
+                                                <TextBlock x:Name="LblOpenDataFolder" Text="Veri klasörünü aç" FontWeight="Medium" Foreground="{DynamicResource Text.Primary}" />
+                                                <TextBlock x:Name="LblOpenDataFolderDesc" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" Margin="0,1,0,0" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Button>
+
+                                    <Button x:Name="AboutLicensesBtn" Style="{StaticResource ActionRowBtn}" Margin="0" Click="OnOpenAboutClick">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="›" FontSize="16" Foreground="{DynamicResource Text.Tertiary}" VerticalAlignment="Center" Margin="8,0,2,0" />
+                                            <Path DockPanel.Dock="Left" Width="15" Height="15" Margin="0,0,11,0" Stretch="Uniform" VerticalAlignment="Center"
+                                                  Stroke="{DynamicResource Text.Secondary}" StrokeThickness="1.7" StrokeStartLineCap="Round"
+                                                  Data="M12,2 A10,10 0 1,0 12,22 A10,10 0 1,0 12,2 Z M12,10.5 L12,16.5 M12,7.2 L12,7.4" />
+                                            <StackPanel>
+                                                <TextBlock x:Name="LblAboutLicenses" Text="Hakkında ve lisanslar" FontWeight="Medium" Foreground="{DynamicResource Text.Primary}" />
+                                                <TextBlock x:Name="LblAboutLicensesDesc" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" Margin="0,1,0,0" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- TAB 2: APPEARANCE (GÖRÜNÜM) -->
+                        <StackPanel x:Name="AppearanceTab" Visibility="Collapsed">
 
                             <!-- 1. Color Theme Presets -->
                             <Border Style="{StaticResource SectionCard}">
@@ -321,7 +583,7 @@
                                     <StackPanel x:Name="GlassOpacityRow" Margin="0,0,0,14">
                                         <DockPanel Margin="0,0,0,4">
                                             <TextBlock x:Name="LblOpacity" Text="Cam opaklığı" FontSize="12" Foreground="{DynamicResource Text.Secondary}" />
-                                            <TextBlock x:Name="OpacityPctText" Text="32%" DockPanel.Dock="Right" HorizontalAlignment="Right" FontSize="12" Foreground="{DynamicResource Text.Tertiary}" />
+                                            <TextBlock x:Name="OpacityPctText" Text="%32" DockPanel.Dock="Right" HorizontalAlignment="Right" FontSize="12" Foreground="{DynamicResource Text.Tertiary}" />
                                         </DockPanel>
                                         <Slider x:Name="OpacitySlider" Minimum="20" Maximum="95" Value="32" ValueChanged="OnOpacityChanged" />
                                     </StackPanel>
@@ -336,7 +598,7 @@
                                         </UniformGrid>
                                     </Border>
 
-                                    <TextBlock x:Name="LblColorMode" Text="Pil Çubuğu &amp; Halka Rengi" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,6" />
+                                    <TextBlock x:Name="LblColorMode" Text="Pil Çubuğu ve Halka Rengi" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,6" />
                                     <Border CornerRadius="9" Padding="3" Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1" Margin="0,0,0,12">
                                         <UniformGrid Columns="2">
                                             <RadioButton x:Name="ColorTheme" Style="{StaticResource SegBtn}" GroupName="ColorModeGrp" Checked="OnAppearanceOptionChanged" />
@@ -356,166 +618,127 @@
                             </Border>
                         </StackPanel>
 
-                        <!-- TAB 2: GENERAL (GENEL) -->
-                        <StackPanel x:Name="GeneralTab" Visibility="Collapsed">
-
-                            <!-- Language & Autostart -->
-                            <Border Style="{StaticResource SectionCard}">
-                                <StackPanel>
-                                    <TextBlock x:Name="LblLanguage" Text="Dil" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,8" />
-                                    <Border CornerRadius="9" Padding="3" Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1" Margin="0,0,0,14">
-                                        <UniformGrid Columns="3">
-                                            <RadioButton x:Name="LangAuto" Style="{StaticResource SegBtn}" GroupName="LangGrp" Checked="OnLanguageChanged" />
-                                            <RadioButton x:Name="LangTr" Style="{StaticResource SegBtn}" GroupName="LangGrp" Checked="OnLanguageChanged" />
-                                            <RadioButton x:Name="LangEn" Style="{StaticResource SegBtn}" GroupName="LangGrp" Checked="OnLanguageChanged" />
-                                        </UniformGrid>
-                                    </Border>
-
-                                    <DockPanel>
-                                        <CheckBox x:Name="ChkAutostart" DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Click="OnAutostartToggled" />
-                                        <TextBlock x:Name="LblStartup" Text="Windows açılışında otomatik başlat" VerticalAlignment="Center" Foreground="{DynamicResource Text.Secondary}" />
-                                    </DockPanel>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Global Keyboard Shortcut -->
-                            <Border Style="{StaticResource SectionCard}">
-                                <StackPanel>
-                                    <TextBlock x:Name="LblHotkey" Text="Panel kısayolu" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
-                                    <TextBlock x:Name="LblHotkeyDesc" Text="İstediğin herhangi bir pencereden SoG's panelini açıp kapatır." FontSize="11.5"
-                                               Foreground="{DynamicResource Text.Tertiary}" TextWrapping="Wrap" Margin="0,0,0,10" />
-                                    <DockPanel>
-                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Button x:Name="HotkeyResetBtn" Style="{StaticResource SoftBtn}" Content="Varsayılan" Margin="6,0,0,0" Click="OnHotkeyResetClick" />
-                                            <Button x:Name="HotkeyClearBtn" Style="{StaticResource SoftBtn}" Content="Kaldır" Margin="6,0,0,0" Click="OnHotkeyClearClick" />
-                                        </StackPanel>
-                                        <Button x:Name="HotkeyRecordBtn" Cursor="Hand" Focusable="False" Click="OnHotkeyRecordClick" HorizontalContentAlignment="Left">
-                                            <Button.Template>
-                                                <ControlTemplate TargetType="Button">
-                                                    <Border x:Name="Bd" CornerRadius="8" Padding="12,7"
-                                                            Background="{DynamicResource Badge.Fill}"
-                                                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
-                                                        <ContentPresenter VerticalAlignment="Center" />
-                                                    </Border>
-                                                    <ControlTemplate.Triggers>
-                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Button.Hover}" />
-                                                        </Trigger>
-                                                    </ControlTemplate.Triggers>
-                                                </ControlTemplate>
-                                            </Button.Template>
-                                            <TextBlock x:Name="HotkeyDisplayText" Text="Ctrl + Alt + B" FontSize="12.5" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource Text.Primary}" />
-                                        </Button>
-                                    </DockPanel>
-                                    <TextBlock x:Name="HotkeyStatusText" FontSize="11.5" Foreground="{DynamicResource Level.Alert}"
-                                               TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed" />
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Edge Widget -->
-                            <Border Style="{StaticResource SectionCard}">
-                                <StackPanel>
-                                    <TextBlock x:Name="LblWidgetSec" Text="Kenar Widget'ı" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,10" />
-                                    <DockPanel Margin="0,0,0,10">
-                                        <CheckBox x:Name="ChkWidgetEnabled" DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Click="OnGeneralOptionChanged" />
-                                        <TextBlock x:Name="LblWidgetEnable" Text="Kenar widget'ını göster" VerticalAlignment="Center" Foreground="{DynamicResource Text.Secondary}" />
-                                    </DockPanel>
-                                    <DockPanel Margin="0,0,0,10">
-                                        <CheckBox x:Name="ChkWidgetAutoHide" DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Click="OnGeneralOptionChanged" />
-                                        <TextBlock x:Name="LblWidgetAutoHide" Text="Kenarda otomatik gizle" VerticalAlignment="Center" Foreground="{DynamicResource Text.Secondary}" />
-                                    </DockPanel>
-                                    <TextBlock x:Name="LblWidgetSide" Text="Ekran kenarı" FontSize="12" Foreground="{DynamicResource Text.Tertiary}" Margin="0,0,0,6" />
-                                    <Border CornerRadius="9" Padding="3" Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1">
-                                        <UniformGrid Columns="2">
-                                            <RadioButton x:Name="SideLeft" Style="{StaticResource SegBtn}" GroupName="SideGrp" Checked="OnGeneralOptionChanged" />
-                                            <RadioButton x:Name="SideRight" Style="{StaticResource SegBtn}" GroupName="SideGrp" Checked="OnGeneralOptionChanged" />
-                                        </UniformGrid>
-                                    </Border>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Notifications -->
-                            <Border Style="{StaticResource SectionCard}">
-                                <StackPanel>
-                                    <TextBlock x:Name="LblNotifySec" Text="Bildirimler" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,10" />
-                                    <DockPanel Margin="0,0,0,4">
-                                        <TextBlock x:Name="LblLowThreshold" Text="Genel düşük pil eşiği" FontSize="12.5" Foreground="{DynamicResource Text.Secondary}" />
-                                        <TextBlock x:Name="LowThresholdText" Text="20%" DockPanel.Dock="Right" HorizontalAlignment="Right" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Accent.Text}" />
-                                    </DockPanel>
-                                    <Slider x:Name="LowThresholdSlider" Minimum="5" Maximum="50" Value="20" IsSnapToTickEnabled="True" TickFrequency="1"
-                                            ValueChanged="OnThresholdChanged" Margin="0,0,0,12" />
-
-                                    <TextBlock x:Name="LblNotifyPlace" Text="Bildirim yeri" FontSize="12" Foreground="{DynamicResource Text.Tertiary}" Margin="0,0,0,6" />
-                                    <Border CornerRadius="9" Padding="3" Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1" Margin="0,0,0,12">
-                                        <UniformGrid Columns="3">
-                                            <RadioButton x:Name="NotifyWidget" Style="{StaticResource SegBtn}" GroupName="NotifyGrp" Checked="OnGeneralOptionChanged" />
-                                            <RadioButton x:Name="NotifyWindows" Style="{StaticResource SegBtn}" GroupName="NotifyGrp" Checked="OnGeneralOptionChanged" />
-                                            <RadioButton x:Name="NotifyOff" Style="{StaticResource SegBtn}" GroupName="NotifyGrp" Checked="OnGeneralOptionChanged" />
-                                        </UniformGrid>
-                                    </Border>
-
-                                    <DockPanel Margin="0,0,0,10">
-                                        <CheckBox x:Name="ChkNotifyFull" DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Click="OnGeneralOptionChanged" />
-                                        <TextBlock x:Name="LblNotifyFull" Text="Tam şarj (%100) bildirimi" VerticalAlignment="Center" Foreground="{DynamicResource Text.Secondary}" />
-                                    </DockPanel>
-                                    <DockPanel>
-                                        <CheckBox x:Name="ChkNotifySound" DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Click="OnGeneralOptionChanged" />
-                                        <TextBlock x:Name="LblNotifySound" Text="Uyarı sesleri" VerticalAlignment="Center" Foreground="{DynamicResource Text.Secondary}" />
-                                    </DockPanel>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Refresh & Hardware -->
-                            <Border Style="{StaticResource SectionCard}">
-                                <StackPanel>
-                                    <TextBlock x:Name="LblHardwareSec" Text="Yenileme &amp; Donanım" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,10" />
-                                    <TextBlock x:Name="LblUsbInterval" Text="Arka plan USB/dongle yenileme" FontSize="12" Foreground="{DynamicResource Text.Tertiary}" Margin="0,0,0,6" />
-                                    <Border CornerRadius="9" Padding="3" Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1" Margin="0,0,0,12">
-                                        <UniformGrid Columns="4">
-                                            <RadioButton x:Name="Int2" Style="{StaticResource SegBtn}" GroupName="IntGrp" Checked="OnGeneralOptionChanged" />
-                                            <RadioButton x:Name="Int5" Style="{StaticResource SegBtn}" GroupName="IntGrp" Checked="OnGeneralOptionChanged" />
-                                            <RadioButton x:Name="Int10" Style="{StaticResource SegBtn}" GroupName="IntGrp" Checked="OnGeneralOptionChanged" />
-                                            <RadioButton x:Name="IntOff" Style="{StaticResource SegBtn}" GroupName="IntGrp" Checked="OnGeneralOptionChanged" />
-                                        </UniformGrid>
-                                    </Border>
-
-                                    <DockPanel>
-                                        <CheckBox x:Name="ChkDsWake" DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Click="OnGeneralOptionChanged" />
-                                        <StackPanel Margin="0,0,12,0">
-                                            <TextBlock x:Name="LblDsWake" Text="DualSense Bluetooth pilini otomatik etkinleştir" Foreground="{DynamicResource Text.Secondary}" />
-                                            <TextBlock x:Name="LblDsWakeDesc" Text="Steam kapalıyken de pil yüzdesini okur (yalnızca okuma)." FontSize="11.5"
-                                                       Foreground="{DynamicResource Text.Tertiary}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                                        </StackPanel>
-                                    </DockPanel>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Hidden Devices (Friendly Names, Frozen while hidden) -->
-                            <Border Style="{StaticResource SectionCard}">
-                                <StackPanel>
-                                    <TextBlock x:Name="LblHiddenSec" Text="Gizli Cihazlar" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,8" />
-                                    <StackPanel x:Name="HiddenDevicesHost" />
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Offline Copy Device IDs -->
-                            <Border Style="{StaticResource SectionCard}">
-                                <StackPanel>
-                                    <TextBlock x:Name="LblDeviceSupport" Text="Yeni Cihaz Desteği (Çevrimdışı)" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,4" />
-                                    <TextBlock x:Name="LblDeviceSupportDesc" FontSize="12" Foreground="{DynamicResource Text.Tertiary}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                        <!-- SUB-VIEW: ABOUT & LICENSES (HAKKINDA VE LİSANSLAR) -->
+                        <StackPanel x:Name="AboutTab" Visibility="Collapsed">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,14" VerticalAlignment="Center">
+                                <Button x:Name="AboutBackBtn" Style="{StaticResource SoftBtn}" Click="OnAboutBackClick" Padding="10,5">
                                     <StackPanel Orientation="Horizontal">
-                                        <Button x:Name="CopyIdsBtn" Style="{StaticResource PrimaryBtn}" Click="OnCopyDeviceIdsClick" />
-                                        <TextBlock x:Name="CopiedNotice" VerticalAlignment="Center" Margin="12,0,0,0" FontSize="12"
-                                                   Foreground="{DynamicResource Level.Full}" Visibility="Collapsed" />
+                                        <TextBlock Text="‹" FontSize="14" Margin="0,-1,6,0" />
+                                        <TextBlock x:Name="LblAboutBack" Text="Ayarlar" />
                                     </StackPanel>
+                                </Button>
+                                <TextBlock x:Name="LblAboutTitle" Text="Hakkında" FontSize="16" FontWeight="SemiBold"
+                                           Margin="12,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <!-- Brand & Version Hero Card -->
+                            <Border Style="{StaticResource SectionCard}">
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="11" Margin="0,0,12,0"
+                                            Background="{DynamicResource Accent.Soft}" BorderBrush="{DynamicResource Tile.Stroke}" BorderThickness="1">
+                                        <ContentPresenter x:Name="AboutLogoSlot" Width="26" Height="26" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock x:Name="LblAboutAppVer" Text="SoG's 1.1.0" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
+                                        <TextBlock x:Name="LblAboutSubtitle" FontSize="12" Foreground="{DynamicResource Text.Tertiary}" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <!-- Quick Links & Replay Tour -->
+                            <Border Style="{StaticResource SectionCard}">
+                                <StackPanel>
+                                    <Button Style="{StaticResource ActionRowBtn}" Click="OnOpenGithubClick">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="↗" FontSize="13" Foreground="{DynamicResource Text.Tertiary}" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="LblAboutGithub" Text="Kodu GitHub'da görüntüle" FontWeight="Medium" Foreground="{DynamicResource Text.Primary}" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                    </Button>
+
+                                    <Button Style="{StaticResource ActionRowBtn}" Click="OnOpenReleasesClick">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="↗" FontSize="13" Foreground="{DynamicResource Text.Tertiary}" VerticalAlignment="Center" />
+                                            <StackPanel>
+                                                <TextBlock x:Name="LblAboutReleases" Text="Sürümleri kontrol et (GitHub)" FontWeight="Medium" Foreground="{DynamicResource Text.Primary}" />
+                                                <TextBlock x:Name="LblAboutReleasesDesc" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" Margin="0,1,0,0" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Button>
+
+                                    <Button Style="{StaticResource ActionRowBtn}" Margin="0" Click="OnReplayTourClick">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="↗" FontSize="13" Foreground="{DynamicResource Accent.Text}" VerticalAlignment="Center" />
+                                            <StackPanel>
+                                                <TextBlock x:Name="LblAboutTour" Text="Tanıtımı yeniden göster" FontWeight="Medium" Foreground="{DynamicResource Text.Primary}" />
+                                                <TextBlock x:Name="LblAboutTourDesc" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" Margin="0,1,0,0" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Button>
                                 </StackPanel>
                             </Border>
 
+                            <!-- Architecture & Components -->
+                            <Border Style="{StaticResource SectionCard}">
+                                <StackPanel>
+                                    <TextBlock x:Name="LblAboutComponents" Text="Mimari ve Bileşenler" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,10" />
+                                    <Border CornerRadius="9" Padding="11,9" Margin="0,0,0,8" Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="MIT" FontSize="11.5" Foreground="{DynamicResource Accent.Text}" VerticalAlignment="Center" />
+                                            <StackPanel Margin="0,0,10,0">
+                                                <TextBlock x:Name="LblCompDotnet" Text=".NET 8.0 / WPF" FontWeight="Medium" />
+                                                <TextBlock x:Name="LblCompDotnetDesc" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" TextWrapping="Wrap" Margin="0,1,0,0" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                    <Border CornerRadius="9" Padding="11,9" Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1">
+                                        <StackPanel>
+                                            <TextBlock x:Name="LblCompNative" Text="Windows Yerel HID &amp; PnP API" FontWeight="Medium" />
+                                            <TextBlock x:Name="LblCompNativeDesc" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" TextWrapping="Wrap" Margin="0,1,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Protocol References -->
+                            <Border Style="{StaticResource SectionCard}">
+                                <StackPanel>
+                                    <TextBlock x:Name="LblAboutProtocols" Text="Protokol Kaynakları" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,10" />
+                                    <Border CornerRadius="9" Padding="11,8" Margin="0,0,0,6" Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1">
+                                        <StackPanel>
+                                            <TextBlock Text="rivalcfg" FontWeight="Medium" />
+                                            <TextBlock x:Name="LblProtoRival" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border CornerRadius="9" Padding="11,8" Margin="0,0,0,6" Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1">
+                                        <StackPanel>
+                                            <TextBlock Text="HeadsetControl" FontWeight="Medium" />
+                                            <TextBlock x:Name="LblProtoHeadset" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border CornerRadius="9" Padding="11,8" Margin="0,0,0,6" Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1">
+                                        <StackPanel>
+                                            <TextBlock Text="Linux hid-playstation" FontWeight="Medium" />
+                                            <TextBlock x:Name="LblProtoSony" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border CornerRadius="9" Padding="11,8" Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1">
+                                        <StackPanel>
+                                            <TextBlock Text="Windows PnP Battery" FontWeight="Medium" />
+                                            <TextBlock x:Name="LblProtoWin" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </Grid>
                 </ScrollViewer>
             </Grid>
+
+            <!-- Subtle Version Footer -->
+            <Border Grid.Row="3" BorderBrush="{DynamicResource Divider}" BorderThickness="0,1,0,0" Padding="16,7">
+                <TextBlock x:Name="FooterVersionText" Text="SoG's 1.1.0" FontSize="11.5"
+                           Foreground="{DynamicResource Text.Tertiary}" VerticalAlignment="Center" />
+            </Border>
         </Grid>
     </Border>
 </Window>

@@ -12,9 +12,12 @@ internal static class NativeWindow
 
     private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
     private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    private const int DWMWA_BORDER_COLOR = 34;
     private const int DWMWA_SYSTEMBACKDROP_TYPE = 38;
 
+    private const int DWMWCP_DONOTROUND = 1;
     private const int DWMWCP_ROUND = 2;
+    private const int DWMWA_COLOR_NONE = unchecked((int)0xFFFFFFFE);
     private const int DWMSBT_AUTO = 0;
     private const int DWMSBT_NONE = 1;
     private const int DWMSBT_MAINWINDOW = 2; // Mica
@@ -51,8 +54,14 @@ internal static class NativeWindow
         int darkVal = dark ? 1 : 0;
         DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref darkVal, sizeof(int));
 
-        int corner = DWMWCP_ROUND;
+        // AllowsTransparency WPF windows draw their own crisp CornerRadius + BlurUnderlay rounded clip.
+        // Using DWMWCP_DONOTROUND + DWMWA_COLOR_NONE prevents Windows 11 from drawing a lingering native
+        // rounded border/shadow frame that stays visible while the WPF content fades/slides out!
+        int corner = DWMWCP_DONOTROUND;
         DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, sizeof(int));
+
+        int noBorder = DWMWA_COLOR_NONE;
+        DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref noBorder, sizeof(int));
 
         int backdrop = surface == SurfaceMode.System ? DWMSBT_MAINWINDOW : DWMSBT_NONE;
         DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, sizeof(int));

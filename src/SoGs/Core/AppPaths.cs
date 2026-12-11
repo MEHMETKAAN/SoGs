@@ -4,6 +4,11 @@ namespace SoGs.Core;
 
 public static class AppPaths
 {
+    public const string AppVersion = "1.1.0";
+    public const string RepoUrl = "https://github.com/MEHMETKAAN/SoGs";
+    public const string ReleasesUrl = "https://github.com/MEHMETKAAN/SoGs/releases";
+    public const string NewDeviceIssueUrl = "https://github.com/MEHMETKAAN/SoGs/issues/new?template=new-device.yml";
+
     public static string DataDir { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "SoGs");
@@ -12,6 +17,7 @@ public static class AppPaths
     public static string CacheFile => Path.Combine(DataDir, "cache.json");
     public static string HistoryFile => Path.Combine(DataDir, "history.json");
     public static string LogFile => Path.Combine(DataDir, "sogs.log");
+    public static string ReportsDir => Path.Combine(DataDir, "reports");
 
     public static void EnsureDir(string? path = null)
     {

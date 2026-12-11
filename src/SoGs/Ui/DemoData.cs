@@ -28,8 +28,8 @@ public static class DemoData
         {
             new("demo:ds", dsKey, "DualSense (PS5)", "054C:0CE6", "DualSense", DeviceKind.Controller,
                 BatteryReading.FromPercent(18, false, ConnectionKind.Bluetooth, now), true, 15),
-            new("demo:aerox", SteelSeriesProvider.Aerox3CanonicalKey, "Aerox 3 Wireless", "1038:183A", "Bluetooth", DeviceKind.Mouse,
-                BatteryReading.FromPercent(42, false, ConnectionKind.Bluetooth, now), true, 10),
+            new("demo:aerox", SteelSeriesProvider.Aerox3CanonicalKey, "Aerox 3 Wireless", "1038:183A", "SteelSeries", DeviceKind.Mouse,
+                BatteryReading.FromPercent(64, true, ConnectionKind.Wired, now), true, 30),
             new("demo:nova", SteelSeriesProvider.Nova3CanonicalKey, "Arctis Nova 3 Wireless", "1038:2269", "SteelSeries", DeviceKind.Headset,
                 BatteryReading.FromPercent(78, false, ConnectionKind.Dongle, now), true, 20),
         };

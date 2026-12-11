@@ -6,6 +6,7 @@ namespace SoGs.Providers;
 public sealed class SteelSeriesProvider : IStandaloneProvider
 {
     public const ushort Vid = 0x1038;
+    public const string VendorHex = "1038";
     public const string Nova3CanonicalKey = "steelseries:arctis-nova-3-wireless";
     public const string Aerox3CanonicalKey = "steelseries:aerox-3-wireless";
 
@@ -56,21 +57,24 @@ public sealed class SteelSeriesProvider : IStandaloneProvider
             }),
             context.NowUtc,
             context.IsHidden,
-            retryPauseMs: RetryDelaysMs);
+            retryPauseMs: RetryDelaysMs,
+            allowActiveQuery: context.Settings.IsVendorAllowed(VendorHex));
 
     internal IEnumerable<DeviceReading> Discover(
         IReadOnlyList<HidCollection> collections,
         Func<HidCollection, byte[], byte[]?> asker,
         DateTime nowUtc,
-        Func<string, bool>? isHidden = null) =>
-        Discover(collections, (c, req, _) => asker(c, req), nowUtc, isHidden, retryPauseMs: Array.Empty<int>());
+        Func<string, bool>? isHidden = null,
+        bool allowActiveQuery = true) =>
+        Discover(collections, (c, req, _) => asker(c, req), nowUtc, isHidden, retryPauseMs: Array.Empty<int>(), allowActiveQuery: allowActiveQuery);
 
     internal IEnumerable<DeviceReading> Discover(
         IReadOnlyList<HidCollection> collections,
         Func<HidCollection, byte[], TimeSpan, byte[]?> asker,
         DateTime nowUtc,
         Func<string, bool>? isHidden = null,
-        int[]? retryPauseMs = null)
+        int[]? retryPauseMs = null,
+        bool allowActiveQuery = true)
     {
         var results = new List<DeviceReading>();
         var grouped = collections
@@ -85,7 +89,17 @@ public sealed class SteelSeriesProvider : IStandaloneProvider
                 continue;
 
             var cols = group.ToList();
-            var reading = ReadSpec(spec, cols, asker, nowUtc, retryPauseMs ?? Array.Empty<int>());
+            BatteryReading reading;
+            if (!allowActiveQuery)
+            {
+                // Hold off active HID output queries until the user explicitly clicks "Allow" for this vendor.
+                reading = BatteryReading.NeedsPermission(spec.Connection, nowUtc);
+            }
+            else
+            {
+                reading = ReadSpec(spec, cols, asker, nowUtc, retryPauseMs ?? Array.Empty<int>());
+            }
+
             int priority = spec.Connection == ConnectionKind.Wired ? 30 : 20;
 
             results.Add(new DeviceReading(
@@ -96,7 +110,7 @@ public sealed class SteelSeriesProvider : IStandaloneProvider
                 ProviderName: Name,
                 Kind: spec.Kind,
                 Reading: reading,
-                IsConnected: reading.Kind is ReadingKind.Ok or ReadingKind.WiredNoBattery,
+                IsConnected: reading.Kind is ReadingKind.Ok or ReadingKind.WiredNoBattery or ReadingKind.NeedsPermission,
                 TransportPriority: priority));
         }
 

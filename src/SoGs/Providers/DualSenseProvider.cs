@@ -10,6 +10,7 @@ public sealed partial class DualSenseProvider : IStandaloneProvider
 {
     public const ushort Vid = 0x054C;
     public const ushort Pid = 0x0CE6;
+    public const ushort EdgePid = 0x0DF2;
     private const ushort GamepadUsagePage = 0x0001;
     private const ushort GamepadUsage = 0x0005;
     private const int UsbReportLen = 64;
@@ -41,7 +42,7 @@ public sealed partial class DualSenseProvider : IStandaloneProvider
         Func<string, bool>? isHidden = null)
     {
         var pads = collections
-            .Where(c => c.Vid == Vid && c.Pid == Pid
+            .Where(c => c.Vid == Vid && (c.Pid == Pid || c.Pid == EdgePid)
                         && c.UsagePage == GamepadUsagePage
                         && c.Usage == GamepadUsage
                         && !HidGate.IsSystemReserved(c.UsagePage, c.Usage))
@@ -82,11 +83,12 @@ public sealed partial class DualSenseProvider : IStandaloneProvider
                     : BatteryReading.NoData(ConnectionKind.Bluetooth, nowUtc);
             }
 
+            string defaultName = pad.Pid == EdgePid ? "DualSense Edge (PS5)" : "DualSense (PS5)";
             results.Add(new DeviceReading(
                 RawKey: $"dualsense:{(isUsb ? "usb" : "bt")}:{canonicalKey}",
                 CanonicalKey: canonicalKey,
-                DefaultName: "DualSense (PS5)",
-                HardwareId: $"{Vid:X4}:{Pid:X4}",
+                DefaultName: defaultName,
+                HardwareId: $"{Vid:X4}:{pad.Pid:X4}",
                 ProviderName: Name,
                 Kind: DeviceKind.Controller,
                 Reading: reading,

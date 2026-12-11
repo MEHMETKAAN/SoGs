@@ -151,6 +151,28 @@ public static class DeviceMerger
                 SecondaryNote: note);
         }
 
+        // 2b. Connected USB HID device awaiting first-time user permission before active querying.
+        var needsPerm = candidates
+            .Where(c => c.Reading.Kind == ReadingKind.NeedsPermission)
+            .OrderByDescending(c => c.TransportPriority)
+            .FirstOrDefault();
+
+        if (needsPerm is not null)
+        {
+            return new MergedDevice(
+                CanonicalKey: key,
+                DisplayName: ov?.CustomName ?? needsPerm.DefaultName,
+                DefaultName: needsPerm.DefaultName,
+                HardwareId: needsPerm.HardwareId,
+                Kind: needsPerm.Kind,
+                Reading: needsPerm.Reading,
+                IsConnected: true,
+                IsStaleCache: false,
+                IsPinned: ov?.Pinned ?? false,
+                CustomLowThreshold: ov?.LowBatteryThreshold,
+                LastSeenUtc: nowUtc);
+        }
+
         // 3. Disconnected Bluetooth node carrying Windows' last frozen percent, or local ReadingCache fallback.
         var offlineBtWithPct = candidates
             .Where(c => !c.IsConnected && c.Reading.Percent.HasValue)
@@ -204,6 +226,30 @@ public static class DeviceMerger
                 LastSeenUtc: cached.LastSeenUtc);
         }
 
+        // 4. Physically plugged-in supported USB/dongle receiver whose headset/mouse is currently off or asleep
+        //    with no prior cache yet: show a dimmed standby card instead of vanishing into "No connected devices found".
+        var standbyReceiver = candidates
+            .Where(c => c.Reading.Connection is ConnectionKind.Dongle or ConnectionKind.Wired
+                        && c.Reading.Kind is ReadingKind.Disconnected or ReadingKind.NoData)
+            .OrderByDescending(c => c.TransportPriority)
+            .FirstOrDefault();
+
+        if (standbyReceiver is not null)
+        {
+            return new MergedDevice(
+                CanonicalKey: key,
+                DisplayName: ov?.CustomName ?? standbyReceiver.DefaultName,
+                DefaultName: standbyReceiver.DefaultName,
+                HardwareId: standbyReceiver.HardwareId,
+                Kind: standbyReceiver.Kind,
+                Reading: standbyReceiver.Reading,
+                IsConnected: false,
+                IsStaleCache: true,
+                IsPinned: ov?.Pinned ?? false,
+                CustomLowThreshold: ov?.LowBatteryThreshold,
+                LastSeenUtc: DateTime.MinValue);
+        }
+
         return null;
     }
 
@@ -229,6 +275,7 @@ public static class DeviceMerger
 
     private static int SortPercent(MergedDevice d)
     {
+        if (d.Reading.Kind == ReadingKind.NeedsPermission) return -1;
         if (d.Reading.HasLevel) return d.Reading.DisplayFractionPercent();
         if (d.Reading.Kind == ReadingKind.WiredNoBattery) return 101;
         return 102;

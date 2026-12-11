@@ -9,18 +9,42 @@ public static class DeviceIcons
 {
     public static string DevicePathData(DeviceKind kind) => kind switch
     {
-        DeviceKind.Headset => "M3,18 L3,12 A9,9 0 0,1 21,12 L21,18 M21,19 A2,2 0 0,1 19,21 L18,21 A2,2 0 0,1 16,19 L16,16 A2,2 0 0,1 18,14 L21,14 Z M3,19 A2,2 0 0,0 5,21 L6,21 A2,2 0 0,0 8,19 L8,16 A2,2 0 0,0 6,14 L3,14 Z",
-        DeviceKind.Mouse => "M12,3 C8.7,3 6,5.7 6,9 L6,15 C6,18.3 8.7,21 12,21 C15.3,21 18,18.3 18,15 L18,9 C18,5.7 15.3,3 12,3 Z M12,7 L12,11",
-        DeviceKind.Controller => "M6.5,6 L17.5,6 C20.2,6 22,8.4 22,11.5 L21.4,16.5 C21.2,18.2 19.8,19.2 18.4,19 C17.3,18.8 16.5,18 15.8,17 L14.8,15.5 L9.2,15.5 L8.2,17 C7.5,18 6.7,18.8 5.6,19 C4.2,19.2 2.8,18.2 2.6,16.5 L2,11.5 C2,8.4 3.8,6 6.5,6 Z M6,11 L10,11 M8,9 L8,13 M15.5,10.5 A0.6,0.6 0 1,0 15.5,10.51 M18,12 A0.6,0.6 0 1,0 18,12.01",
-        DeviceKind.Keyboard => "M3,6 L21,6 C21.6,6 22,6.4 22,7 L22,17 C22,17.6 21.6,18 21,18 L3,18 C2.4,18 2,17.6 2,17 L2,7 C2,6.4 2.4,6 3,6 Z M6,10 L7,10 M10,10 L11,10 M14,10 L15,10 M18,10 L19,10 M7,14 L17,14",
-        _ => "M5,7 L19,7 C20.1,7 21,7.9 21,9 L21,15 C21,16.1 20.1,17 19,17 L5,17 C3.9,17 3,16.1 3,15 L3,9 C3,7.9 3.9,7 5,7 Z M22,10.5 L22,13.5",
+        // Refined SoG's headset: clean arched band, tapered cushioned earcups, subtle boom mic hint.
+        DeviceKind.Headset =>
+            "M4,14.5 L4,12 A8,8 0 0,1 20,12 L20,14.5 " +
+            "M4,13.5 L6.2,13.5 C7.2,13.5 8,14.3 8,15.3 L8,18.2 C8,19.2 7.2,20 6.2,20 L5.4,20 C4.1,20 3.2,19 3.2,17.8 L3.2,14.8 C3.2,14.1 3.5,13.5 4,13.5 Z " +
+            "M20,13.5 L17.8,13.5 C16.8,13.5 16,14.3 16,15.3 L16,18.2 C16,19.2 16.8,20 17.8,20 L18.6,20 C19.9,20 20.8,19 20.8,17.8 L20.8,14.8 C20.8,14.1 20.5,13.5 20,13.5 Z " +
+            "M18.2,20 C17.6,21.5 16.1,22.2 13.8,22.2",
+
+        // Sleek sculpted gaming mouse silhouette with split top seam and crisp scroll wheel capsule.
+        DeviceKind.Mouse =>
+            "M12,2.8 C8.4,2.8 6,5.5 6,9.2 L6,14.6 C6,18.5 8.6,21.2 12,21.2 C15.4,21.2 18,18.5 18,14.6 L18,9.2 C18,5.5 15.6,2.8 12,2.8 Z " +
+            "M12,2.8 L12,6.2 M12,6.6 L12,10.2 M6.2,10.4 C9.6,11.1 14.4,11.1 17.8,10.4",
+
+        // Ergonomic wireless gamepad with crisp handles, d-pad cross, and diamond action dots.
+        DeviceKind.Controller =>
+            "M7.4,6.2 L16.6,6.2 C19.3,6.2 21.3,8.3 21.6,11.2 L22.1,16.1 C22.3,17.9 20.9,19.3 19.2,19.1 C17.9,18.9 17.1,18.0 16.2,16.7 L15.2,15.2 L8.8,15.2 L7.8,16.7 C6.9,18.0 6.1,18.9 4.8,19.1 C3.1,19.3 1.7,17.9 1.9,16.1 L2.4,11.2 C2.7,8.3 4.7,6.2 7.4,6.2 Z " +
+            "M6.0,10.8 L9.6,10.8 M7.8,9.0 L7.8,12.6 " +
+            "M15.4,10.2 A0.55,0.55 0 1,0 15.4,10.21 M17.6,11.8 A0.55,0.55 0 1,0 17.6,11.81 M17.6,9.2 A0.55,0.55 0 1,0 17.6,9.21",
+
+        // Clean low-profile mechanical keyboard frame with subtle keycap clusters & spacebar.
+        DeviceKind.Keyboard =>
+            "M3.4,5.8 L20.6,5.8 C21.5,5.8 22.2,6.5 22.2,7.4 L22.2,16.6 C22.2,17.5 21.5,18.2 20.6,18.2 L3.4,18.2 C2.5,18.2 1.8,17.5 1.8,16.6 L1.8,7.4 C1.8,6.5 2.5,5.8 3.4,5.8 Z " +
+            "M5.4,9.4 L6.8,9.4 M9.6,9.4 L11.0,9.4 M13.8,9.4 L15.2,9.4 M18.0,9.4 L18.8,9.4 " +
+            "M5.4,12.3 L7.4,12.3 M10.2,12.3 L13.8,12.3 M16.6,12.3 L18.8,12.3 " +
+            "M7.4,15.2 L16.6,15.2",
+
+        // Clean rounded wireless battery cell for generic Bluetooth/unknown devices.
+        _ =>
+            "M4.5,7.2 L18.5,7.2 C19.6,7.2 20.5,8.1 20.5,9.2 L20.5,14.8 C20.5,15.9 19.6,16.8 18.5,16.8 L4.5,16.8 C3.4,16.8 2.5,15.9 2.5,14.8 L2.5,9.2 C2.5,8.1 3.4,7.2 4.5,7.2 Z " +
+            "M22.2,10.2 L22.2,13.8 M7.2,10.2 L7.2,13.8 M11.2,10.2 L11.2,13.8",
     };
 
     public static string ConnectionPathData(ConnectionKind conn) => conn switch
     {
-        ConnectionKind.Bluetooth => "M6.5,6.5 L17.5,17.5 L12,23 L12,1 L17.5,6.5 L6.5,17.5",
-        ConnectionKind.Wired => "M13,2 L4,14 L12,14 L11,22 L20,10 L12,10 Z",
-        ConnectionKind.Dongle => "M7,4 L17,4 C18.1,4 19,4.9 19,6 L19,18 C19,19.1 18.1,20 17,20 L7,20 C5.9,20 5,19.1 5,18 L5,6 C5,4.9 5.9,4 7,4 Z M12,8 L12,12",
+        ConnectionKind.Bluetooth => "M7,6.5 L17,17 L12,22 L12,2 L17,7 L7,17.5",
+        ConnectionKind.Wired => "M13.2,2.2 L4.5,13.6 L11.6,13.6 L10.8,21.8 L19.5,10.4 L12.4,10.4 Z",
+        ConnectionKind.Dongle => "M7,4.2 L17,4.2 C18.1,4.2 19,5.1 19,6.2 L19,17.8 C19,18.9 18.1,19.8 17,19.8 L7,19.8 C5.9,19.8 5,18.9 5,17.8 L5,6.2 C5,5.1 5.9,4.2 7,4.2 Z M9.5,9 L14.5,9 M12,9 L12,14.5",
         _ => "M12,12 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0",
     };
 
@@ -31,7 +55,7 @@ public static class DeviceIcons
         Height = size,
         Stretch = Stretch.Uniform,
         Stroke = stroke,
-        StrokeThickness = 1.75,
+        StrokeThickness = 1.65,
         StrokeStartLineCap = PenLineCap.Round,
         StrokeEndLineCap = PenLineCap.Round,
         StrokeLineJoin = PenLineJoin.Round,
@@ -44,7 +68,7 @@ public static class DeviceIcons
         Height = size,
         Stretch = Stretch.Uniform,
         Stroke = stroke,
-        StrokeThickness = 2.0,
+        StrokeThickness = 1.85,
         StrokeStartLineCap = PenLineCap.Round,
         StrokeEndLineCap = PenLineCap.Round,
         StrokeLineJoin = PenLineJoin.Round,

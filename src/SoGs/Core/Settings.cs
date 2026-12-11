@@ -36,6 +36,7 @@ public sealed class Settings
     private static readonly HashSet<string> ValidTrayModes = new(StringComparer.OrdinalIgnoreCase) { "logo", "pct", "ring" };
     private static readonly HashSet<string> ValidLanguages = new(StringComparer.OrdinalIgnoreCase) { "auto", "tr", "en" };
     private static readonly HashSet<string> ValidNotifyPlaces = new(StringComparer.OrdinalIgnoreCase) { "widget", "windows", "off" };
+    private static readonly HashSet<string> ValidHandleColors = new(StringComparer.OrdinalIgnoreCase) { "theme", "ice", "white", "gray", "custom" };
     private static readonly HashSet<int> ValidUsbIntervals = new() { 0, 2, 5, 10 };
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -80,6 +81,12 @@ public sealed class Settings
     [JsonPropertyName("notifyPlace")]
     public string NotifyPlace { get; set; } = "widget";
 
+    [JsonPropertyName("notifyLowBattery")]
+    public bool NotifyLowBattery { get; set; } = true;
+
+    [JsonPropertyName("notifyConnectDisconnect")]
+    public bool NotifyConnectDisconnect { get; set; } = true;
+
     [JsonPropertyName("notifyFullCharge")]
     public bool NotifyFullCharge { get; set; } = true;
 
@@ -94,6 +101,12 @@ public sealed class Settings
 
     [JsonPropertyName("widgetAutoHide")]
     public bool WidgetAutoHide { get; set; } = false;
+
+    [JsonPropertyName("widgetHandleColor")]
+    public string WidgetHandleColor { get; set; } = "theme";
+
+    [JsonPropertyName("widgetHandleCustomHex")]
+    public string WidgetHandleCustomHex { get; set; } = DefaultHex;
 
     [JsonPropertyName("widgetMonitor")]
     public string WidgetMonitor { get; set; } = "";
@@ -110,6 +123,12 @@ public sealed class Settings
     [JsonPropertyName("panelHotkey")]
     public string PanelHotkey { get; set; } = HotkeySpec.DefaultHotkey;
 
+    [JsonPropertyName("onboardingCompleted")]
+    public bool OnboardingCompleted { get; set; } = false;
+
+    [JsonPropertyName("allowedHidVendors")]
+    public HashSet<string> AllowedHidVendors { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     [JsonPropertyName("devices")]
     public Dictionary<string, DeviceOverride> Devices { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -117,6 +136,17 @@ public sealed class Settings
     public Dictionary<string, HiddenDeviceEntry> HiddenDevices { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public bool IsHidden(string canonicalKey) => HiddenDevices.ContainsKey(canonicalKey);
+
+    public bool IsVendorAllowed(string vendorHex) =>
+        !string.IsNullOrWhiteSpace(vendorHex) && AllowedHidVendors.Contains(vendorHex.Trim());
+
+    public void AllowVendor(string vendorHex)
+    {
+        if (string.IsNullOrWhiteSpace(vendorHex)) return;
+        string clean = vendorHex.Trim().ToUpperInvariant();
+        if (clean.Length == 4 && clean.All(Uri.IsHexDigit))
+            AllowedHidVendors.Add(clean);
+    }
 
     public void ValidateAndClamp()
     {
@@ -132,10 +162,25 @@ public sealed class Settings
         LowBatteryThreshold = Math.Clamp(LowBatteryThreshold, 5, 50);
         NotifyPlace = ValidNotifyPlaces.Contains(NotifyPlace ?? "") ? NotifyPlace!.ToLowerInvariant() : "widget";
         WidgetSide = string.Equals(WidgetSide, "left", StringComparison.OrdinalIgnoreCase) ? "left" : "right";
+        WidgetHandleColor = ValidHandleColors.Contains(WidgetHandleColor ?? "") ? WidgetHandleColor!.ToLowerInvariant() : "theme";
+        WidgetHandleCustomHex = SanitizeHex(WidgetHandleCustomHex);
         WidgetMonitor ??= "";
         WidgetOffset = double.IsFinite(WidgetOffset) ? Math.Clamp(WidgetOffset, 0.0, 1.0) : 0.44;
         UsbRefreshMinutes = ValidUsbIntervals.Contains(UsbRefreshMinutes) ? UsbRefreshMinutes : 5;
         PanelHotkey = HotkeySpec.Sanitize(PanelHotkey);
+
+        var cleanVendors = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (AllowedHidVendors is not null)
+        {
+            foreach (var v in AllowedHidVendors)
+            {
+                if (string.IsNullOrWhiteSpace(v)) continue;
+                string trim = v.Trim().ToUpperInvariant();
+                if (trim.Length == 4 && trim.All(Uri.IsHexDigit))
+                    cleanVendors.Add(trim);
+            }
+        }
+        AllowedHidVendors = cleanVendors;
 
         var cleanDevices = new Dictionary<string, DeviceOverride>(StringComparer.OrdinalIgnoreCase);
         if (Devices is not null)

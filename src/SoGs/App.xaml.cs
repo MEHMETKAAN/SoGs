@@ -22,11 +22,14 @@ public partial class App : Application
     private WidgetWindow _widget = null!;
     private TrayController _tray = null!;
     private GlobalHotkey? _hotkey;
+    private OnboardingWindow? _onboardingWindow;
+    private DeviceReportWindow? _reportWindow;
     private HwndSource? _deviceWatchSource;
     private readonly DispatcherTimer _btTimer = new() { Interval = TimeSpan.FromSeconds(60) };
     private readonly DispatcherTimer _usbTimer = new();
     private CancellationTokenSource? _pipeCts;
     private bool _demoMode;
+    private bool _tourOverlayActive;
     private bool _hasInitialSnapshot;
     private IReadOnlyList<MergedDevice> _demoDevices = Array.Empty<MergedDevice>();
     private HistoryStore _demoHistory = new();
@@ -52,13 +55,14 @@ public partial class App : Application
             new SteelSeriesProvider(),
             new DualSenseProvider(),
             new BluetoothProvider(),
+            new StandardHidBatteryProvider(),
             new XInputProvider(),
         });
 
         _readingService = new ReadingService(registry, _settings, _cache, _history);
         _notifications = new NotificationManager(_settings, DeliverNotice);
 
-        _panel = new PanelWindow(_settings, () => _demoMode ? _demoHistory : _readingService.History);
+        _panel = new PanelWindow(_settings, () => (_demoMode || _tourOverlayActive) ? _demoHistory : _readingService.History);
         _settingsWindow = new SettingsWindow(_settings);
         _widget = new WidgetWindow(_settings);
         _tray = new TrayController(_settings);
@@ -84,6 +88,9 @@ public partial class App : Application
         {
             _widget.ApplySettingsAndVisibility();
             _ = _readingService.RefreshFullAsync(force: true);
+
+            if (!_settings.OnboardingCompleted)
+                OpenOnboardingTour();
         }
     }
 
@@ -97,7 +104,8 @@ public partial class App : Application
                 if (Dispatcher.HasShutdownStarted) return;
                 bool initial = !_hasInitialSnapshot;
                 _hasInitialSnapshot = true;
-                PushDevicesToUi(devices, _readingService.LastReadUtc ?? DateTime.UtcNow, evaluateAlerts: true, isInitial: initial);
+                if (!_tourOverlayActive)
+                    PushDevicesToUi(devices, _readingService.LastReadUtc ?? DateTime.UtcNow, evaluateAlerts: true, isInitial: initial);
             });
         };
 
@@ -124,12 +132,21 @@ public partial class App : Application
             else _hotkey.Apply(_settings.PanelHotkey);
         };
         _settingsWindow.HotkeyChangeRequested = combo => _hotkey?.Apply(combo) ?? true;
+        _settingsWindow.PreviewNotificationRequested += place => DeliverPreviewNotice(place);
+        _settingsWindow.ReportDeviceRequested += () => OpenDeviceReportWizard();
+        _settingsWindow.ReplayTourRequested += () => OpenOnboardingTour();
 
         _panel.RefreshRequested += () => TriggerManualRefresh();
         _panel.SettingsRequested += () => _settingsWindow.OpenAndFocus();
         _panel.PanelShown += () =>
         {
-            if (!_demoMode) _ = _readingService.OnPanelOpenedAsync();
+            if (!_demoMode && !_tourOverlayActive) _ = _readingService.OnPanelOpenedAsync();
+        };
+        _panel.PermissionGranted += vendorHex =>
+        {
+            _settings.AllowVendor(vendorHex);
+            _settings.Save();
+            if (!_demoMode) _ = _readingService.RefreshFullAsync(force: true);
         };
         _panel.DeviceSettingsChanged += () =>
         {
@@ -165,9 +182,10 @@ public partial class App : Application
 
         _widget.OpenPanelRequested += () => _panel.ShowFlyout();
         _widget.RefreshRequested += () => TriggerManualRefresh();
+        _widget.PositionChanged += () => _settingsWindow.SyncWidgetSide(_settings.WidgetSide);
         _widget.ExpandedHoverTriggered += () =>
         {
-            if (!_demoMode) _ = _readingService.OnWidgetExpandedAsync();
+            if (!_demoMode && !_tourOverlayActive) _ = _readingService.OnWidgetExpandedAsync();
         };
 
         _settingsWindow.AppearanceChanged += () =>
@@ -182,6 +200,7 @@ public partial class App : Application
             _tray.ApplyLocalization();
             _tray.SyncChecks(_settings.WidgetEnabled, Autostart.IsEnabled());
             _widget.ApplySettingsAndVisibility();
+            _widget.UpdateHandleAppearance();
             ConfigureTimers();
             _panel.RefreshVisuals();
         };
@@ -202,10 +221,92 @@ public partial class App : Application
         };
     }
 
+    private void OpenOnboardingTour()
+    {
+        if (_onboardingWindow is not null)
+        {
+            _onboardingWindow.Activate();
+            return;
+        }
+
+        _onboardingWindow = new OnboardingWindow(
+            _settings,
+            () => _demoMode ? _demoDevices : _readingService.Current,
+            () => _demoMode ? Task.CompletedTask : _readingService.RefreshFullAsync(force: true));
+
+        _onboardingWindow.TourOverlayChanged += (show, highlightTarget) =>
+        {
+            _tourOverlayActive = show;
+            if (show)
+            {
+                (_demoDevices, _demoHistory) = DemoData.Build(_settings);
+                _panel.UpdateDevices(_demoDevices, DateTime.UtcNow);
+                _panel.SetTourMode(true, highlightTarget);
+                _widget.SetTourDemoMode(true, _demoDevices);
+                _onboardingWindow?.Activate();
+            }
+            else
+            {
+                _panel.SetTourMode(false, null);
+                _widget.SetTourDemoMode(false, null);
+                if (!_demoMode)
+                    PushDevicesToUi(_readingService.Current, _readingService.LastReadUtc ?? DateTime.UtcNow, evaluateAlerts: false);
+            }
+        };
+
+        _onboardingWindow.OpenReportWizardRequested += () => OpenDeviceReportWizard();
+        _onboardingWindow.TourCompleted += () =>
+        {
+            _tourOverlayActive = false;
+            _onboardingWindow = null;
+            _panel.SetTourMode(false, null);
+            _widget.SetTourDemoMode(false, null);
+            if (!_demoMode)
+                PushDevicesToUi(_readingService.Current, _readingService.LastReadUtc ?? DateTime.UtcNow, evaluateAlerts: false);
+        };
+
+        _onboardingWindow.Show();
+        _onboardingWindow.Activate();
+    }
+
+    private void OpenDeviceReportWizard()
+    {
+        if (_reportWindow is not null)
+        {
+            _reportWindow.Activate();
+            return;
+        }
+
+        _reportWindow = new DeviceReportWindow(
+            _settings,
+            () => _demoMode ? _demoDevices : _readingService.Current);
+        _reportWindow.Closed += (_, _) => _reportWindow = null;
+        _reportWindow.Show();
+        _reportWindow.Activate();
+    }
+
+    private void DeliverPreviewNotice(string place)
+    {
+        var devices = _demoMode ? _demoDevices : _readingService.Current;
+        var sample = NotificationManager.BuildSampleNotice(devices);
+
+        if (_settings.NotifySound)
+            Sounds.Play(SoundCue.Connected);
+
+        if (string.Equals(place, "widget", StringComparison.OrdinalIgnoreCase))
+        {
+            _widget.ShowToast(sample);
+        }
+        else if (string.Equals(place, "windows", StringComparison.OrdinalIgnoreCase))
+        {
+            _tray.ShowBalloon(sample.Title, sample.Body, System.Windows.Forms.ToolTipIcon.Info);
+        }
+    }
+
     private void PushDevicesToUi(IReadOnlyList<MergedDevice> devices, DateTime? lastReadUtc, bool evaluateAlerts, bool isInitial = false)
     {
         _panel.UpdateDevices(devices, lastReadUtc);
-        _widget.UpdateDevices(devices);
+        _widget.UpdateDevices(devices, lastReadUtc);
         _settingsWindow.UpdateLivePreview(devices);
         _tray.UpdateVisuals(devices);
         if (evaluateAlerts)
@@ -222,6 +323,7 @@ public partial class App : Application
             {
                 NoticeKind.LowBattery => SoundCue.LowBattery,
                 NoticeKind.FullCharge => SoundCue.FullCharge,
+                NoticeKind.Disconnected => SoundCue.Disconnected,
                 _ => SoundCue.Connected,
             };
             Sounds.Play(cue);
@@ -274,7 +376,6 @@ public partial class App : Application
     private void StartDeviceWatcher()
     {
         if (_demoMode) return;
-        // Invisible message-only top-level receiver (no WS_VISIBLE, WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE).
         _deviceWatchSource = new HwndSource(new HwndSourceParameters("SoGsDeviceWatch")
         {
             WindowStyle = 0,
@@ -335,6 +436,8 @@ public partial class App : Application
     private void OnAppExit()
     {
         try { _settingsWindow?.FlushPendingSave(); } catch { }
+        try { _onboardingWindow?.Close(); } catch { }
+        try { _reportWindow?.Close(); } catch { }
         SystemEvents.SessionSwitch -= OnSessionSwitch;
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         _btTimer.Stop();

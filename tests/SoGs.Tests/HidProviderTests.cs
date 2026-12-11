@@ -231,4 +231,61 @@ public static class HidProviderTests
         Assert.False(offline[0].IsConnected);
         Assert.Equal(ReadingKind.Disconnected, offline[0].Reading.Kind);
     }
+
+    [Fact]
+    public static void SteelSeries_WhenVendorNotAllowed_EmitsNeedsPermissionWithZeroQueries()
+    {
+        var now = new DateTime(2026, 12, 11, 12, 0, 0, DateTimeKind.Utc);
+        var cols = new List<HidCollection>
+        {
+            new(@"\\?\hid#vid_1038&pid_1838&mi_03#1", 0x1038, 0x1838, 0xFFC0, 0x0001, 65, 65, 513, "Aerox 3 Wireless"),
+        };
+
+        int askCalls = 0;
+        var provider = new SteelSeriesProvider();
+        var pending = provider.Discover(cols, (_, _) => { askCalls++; return new byte[] { 0x00, 0xD2, 0x15 }; }, now, allowActiveQuery: false).ToList();
+
+        Assert.Equal(0, askCalls);
+        Assert.Equal(1, pending.Count);
+        Assert.True(pending[0].IsConnected);
+        Assert.Equal(ReadingKind.NeedsPermission, pending[0].Reading.Kind);
+
+        var merged = DeviceMerger.Merge(pending, new Dictionary<string, CachedDevice>(), new Settings(), now);
+        Assert.Equal(1, merged.Count);
+        Assert.True(merged[0].NeedsPermission);
+        Assert.Equal("1038", merged[0].VendorHex);
+
+        // Once vendor 1038 is explicitly allowed, active query succeeds.
+        var s = new Settings();
+        Assert.False(s.IsVendorAllowed("1038"));
+        s.AllowVendor("1038");
+        Assert.True(s.IsVendorAllowed("1038"));
+
+        var granted = provider.Discover(cols, (_, _) => { askCalls++; return new byte[] { 0x00, 0xD2, 0x15 }; }, now, allowActiveQuery: s.IsVendorAllowed("1038")).ToList();
+        Assert.Equal(1, askCalls);
+        Assert.Equal(100, granted[0].Reading.Percent);
+    }
+
+    [Fact]
+    public static void DualSenseEdge_AndStandardHidBatteryNormalization_WorkCorrectly()
+    {
+        var now = new DateTime(2026, 12, 11, 12, 0, 0, DateTimeKind.Utc);
+        var edgeCol = new HidCollection(@"\\?\hid#vid_054c&pid_0df2#1", 0x054C, 0x0DF2, 0x0001, 0x0005, 64, 64, 64, "DualSense Edge");
+        var usbReport = new byte[64];
+        usbReport[0] = 0x01;
+        usbReport[53] = 0x06; // 65% discharging
+
+        var ds = new DualSenseProvider();
+        var res = ds.Discover(new[] { edgeCol }, true, (_, _, _) => usbReport, (_, _) => null, now).ToList();
+        Assert.Equal(1, res.Count);
+        Assert.Equal("DualSense Edge (PS5)", res[0].DefaultName);
+        Assert.Equal("054C:0DF2", res[0].HardwareId);
+        Assert.Equal(65, res[0].Reading.Percent);
+
+        // Standard HID Battery descriptor logical range normalization
+        Assert.Equal(100, StandardHidBatteryProvider.NormalizeLogicalValue(100, 0, 100));
+        Assert.Equal(50, StandardHidBatteryProvider.NormalizeLogicalValue(5, 0, 10));
+        Assert.Equal(50, StandardHidBatteryProvider.NormalizeLogicalValue(128, 0, 255));
+        Assert.Null(StandardHidBatteryProvider.NormalizeLogicalValue(255, 0, 100));
+    }
 }
