@@ -29,7 +29,7 @@ En güncel sürümü **[Releases](https://github.com/MEHMETKAAN/SoGs/releases/la
 
 | Sürüm | Boyut | Gereksinim | Kimler İçin? | İndir |
 | :--- | :---: | :--- | :--- | :---: |
-| **Portable** *(Önerilen)* | ~163 MB | Kurulum gerekmez | Çoğu kullanıcı — indirip doğrudan çalıştır | [**İndir (.exe)**](https://github.com/MEHMETKAAN/SoGs/releases/download/v1.1.0/SoGs-v1.1.0-Portable.exe) |
+| **Portable** *(Önerilen)* | ~69 MB | Kurulum gerekmez | Çoğu kullanıcı — indirip doğrudan çalıştır | [**İndir (.exe)**](https://github.com/MEHMETKAAN/SoGs/releases/download/v1.1.0/SoGs-v1.1.0-Portable.exe) |
 | **Lightweight** | ~25 MB | [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0) | .NET 8 zaten kuruluysa hafif sürüm | [**İndir (.exe)**](https://github.com/MEHMETKAAN/SoGs/releases/download/v1.1.0/SoGs-v1.1.0-Lightweight.exe) |
 
 <details>

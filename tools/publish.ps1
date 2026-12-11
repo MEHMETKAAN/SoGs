@@ -27,12 +27,14 @@ $portDir = Join-Path $dist 'SoGs-Portable'
 if (Test-Path $portDir) { Remove-Item $portDir -Recurse -Force }
 & $dotnet publish $proj -c Release -r win-x64 --self-contained true --no-restore `
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
-    -p:EnableCompressionInSingleFile=false -p:DebugType=none `
+    -p:EnableCompressionInSingleFile=true -p:DebugType=none `
     -p:UseSharedCompilation=false /nr:false -m:1 `
     -o $portDir
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $lightExe = Get-Item (Join-Path $lightDir 'SoGs.exe')
 $portExe = Get-Item (Join-Path $portDir 'SoGs.exe')
-Write-Output ("Lightweight: {0} ({1:N2} MB)" -f $lightExe.FullName, ($lightExe.Length / 1MB))
-Write-Output ("Portable:    {0} ({1:N2} MB)" -f $portExe.FullName, ($portExe.Length / 1MB))
+$lightHash = (Get-FileHash $lightExe.FullName -Algorithm SHA256).Hash
+$portHash = (Get-FileHash $portExe.FullName -Algorithm SHA256).Hash
+Write-Output ("Lightweight: {0} ({1:N2} MB) SHA256={2}" -f $lightExe.FullName, ($lightExe.Length / 1MB), $lightHash)
+Write-Output ("Portable:    {0} ({1:N2} MB) SHA256={2}" -f $portExe.FullName, ($portExe.Length / 1MB), $portHash)

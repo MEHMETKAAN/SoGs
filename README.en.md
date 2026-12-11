@@ -29,7 +29,7 @@ Get the latest release from **[Releases](https://github.com/MEHMETKAAN/SoGs/rele
 
 | Edition | Size | Requirement | Best For | Download |
 | :--- | :---: | :--- | :--- | :---: |
-| **Portable** *(Recommended)* | ~163 MB | None (self-contained) | Most users — download and run immediately | [**Download (.exe)**](https://github.com/MEHMETKAAN/SoGs/releases/download/v1.1.0/SoGs-v1.1.0-Portable.exe) |
+| **Portable** *(Recommended)* | ~69 MB | None (self-contained) | Most users — download and run immediately | [**Download (.exe)**](https://github.com/MEHMETKAAN/SoGs/releases/download/v1.1.0/SoGs-v1.1.0-Portable.exe) |
 | **Lightweight** | ~25 MB | [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0) | Smaller package if .NET 8 is already installed | [**Download (.exe)**](https://github.com/MEHMETKAAN/SoGs/releases/download/v1.1.0/SoGs-v1.1.0-Lightweight.exe) |
 
 > SoG's never connects to the internet, collects zero telemetry, and ships with zero third-party packages.
