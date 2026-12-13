@@ -26,6 +26,7 @@ public sealed class ReadingService
     private readonly HistoryStore _history;
     private readonly IClock _clock;
     private readonly Func<List<HidCollection>> _scanHid;
+    private readonly Func<List<OtherDeviceInfo>> _scanOtherBt;
     private readonly bool _persistFiles;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly object _stateLock = new();
@@ -33,6 +34,7 @@ public sealed class ReadingService
 
     private List<DeviceReading> _lastLive = new();
     private List<MergedDevice> _current = new();
+    private List<OtherDeviceInfo> _otherDevices = new();
     private readonly Dictionary<string, int> _transientNoDataMisses = new(StringComparer.OrdinalIgnoreCase);
     private DateTime? _lastFullReadUtc;
     private CancellationTokenSource? _arrivalCts;
@@ -44,7 +46,8 @@ public sealed class ReadingService
         HistoryStore history,
         IClock? clock = null,
         Func<List<HidCollection>>? scanHid = null,
-        bool persistFiles = true)
+        bool persistFiles = true,
+        Func<List<OtherDeviceInfo>>? scanOtherBt = null)
     {
         _registry = registry;
         _settings = settings;
@@ -52,10 +55,12 @@ public sealed class ReadingService
         _history = history;
         _clock = clock ?? SystemClock.Instance;
         _scanHid = scanHid ?? HidInventory.Scan;
+        _scanOtherBt = scanOtherBt ?? (persistFiles ? BluetoothPnp.CollectConnectedWithoutBattery : () => new List<OtherDeviceInfo>());
         _persistFiles = persistFiles;
     }
 
     public IReadOnlyList<MergedDevice> Current { get { lock (_stateLock) return _current; } }
+    public IReadOnlyList<OtherDeviceInfo> OtherDevices { get { lock (_stateLock) return _otherDevices; } }
     public DateTime? LastReadUtc => _lastFullReadUtc;
     public HistoryStore History => _history;
 
@@ -83,12 +88,14 @@ public sealed class ReadingService
             };
 
             var live = await Task.Run(() => _registry.ReadAll(ctx)).ConfigureAwait(false);
+            var btOthers = await Task.Run(_scanOtherBt).ConfigureAwait(false);
             lock (_stateLock)
             {
                 var stabilized = StabilizeTransientNoDataLocked(live);
                 _lastLive = stabilized;
                 _lastFullReadUtc = now;
                 snapshot = ApplyLocked(stabilized, now);
+                _otherDevices = BuildOtherDevicesLocked(cols, btOthers, snapshot);
             }
         }
         finally
@@ -305,5 +312,66 @@ public sealed class ReadingService
 
         _current = merged;
         return merged;
+    }
+
+    /// <summary>
+    /// Collects connected wireless devices that currently report no battery telemetry:
+    /// (a) connected Bluetooth devices without DEVPKEY_Bluetooth_Battery, and
+    /// (b) unrecognized wireless-looking USB HID receivers not handled by any provider.
+    /// Excludes hidden devices and devices already represented in the main battery list.
+    /// </summary>
+    internal List<OtherDeviceInfo> BuildOtherDevicesLocked(
+        IReadOnlyList<HidCollection> cols,
+        IReadOnlyList<OtherDeviceInfo> btNoBattery,
+        IReadOnlyList<MergedDevice> merged)
+    {
+        var activeHw = new HashSet<string>(merged.Select(m => m.HardwareId), StringComparer.OrdinalIgnoreCase);
+        var activeNames = new HashSet<string>(merged.Select(m => m.DefaultName), StringComparer.OrdinalIgnoreCase);
+        var list = new List<OtherDeviceInfo>();
+        var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var bt in btNoBattery)
+        {
+            if (_settings.IsHidden(bt.Key)) continue;
+            if (activeHw.Contains(bt.HardwareId)) continue;
+            if (bt.DisplayName.Contains("dualsense", StringComparison.OrdinalIgnoreCase)
+                && merged.Any(m => m.IsConnected && m.CanonicalKey.StartsWith("sony:dualsense:", StringComparison.OrdinalIgnoreCase)))
+                continue;
+            if (seenKeys.Add(bt.Key))
+                list.Add(bt);
+        }
+
+        // Plugged-in unrecognized USB HID receivers that advertise a wireless/dongle product name
+        foreach (var group in cols
+                     .Where(c => c.Vid != 0 && c.Pid != 0 && HidGate.IsVendor(c))
+                     .GroupBy(c => c.HardwareId, StringComparer.OrdinalIgnoreCase))
+        {
+            var first = group.First();
+            if (activeHw.Contains(first.HardwareId)) continue;
+            if (DeviceCatalog.Current.IsKnownUsbDevice(first.Vid, first.Pid)) continue;
+            string name = first.Product?.Trim() ?? "";
+            if (name.Length == 0 || activeNames.Contains(name)) continue;
+
+            string lower = name.ToLowerInvariant();
+            bool looksWireless = lower.Contains("wireless") || lower.Contains("receiver")
+                                 || lower.Contains("dongle") || lower.Contains("lightspeed")
+                                 || lower.Contains("hyperspeed") || lower.Contains("slipstream")
+                                 || lower.Contains("2.4g") || lower.Contains("2.4 g")
+                                 || lower.Contains("bt ") || lower.Contains("air ");
+            if (!looksWireless) continue;
+
+            string key = $"usb-other:{first.HardwareId.ToLowerInvariant()}";
+            if (_settings.IsHidden(key) || !seenKeys.Add(key)) continue;
+
+            list.Add(new OtherDeviceInfo(
+                Key: key,
+                DisplayName: name,
+                HardwareId: first.HardwareId,
+                Kind: BluetoothPnp.InferKind(name, null),
+                Connection: ConnectionKind.Dongle,
+                ReasonKey: "other.usbUnsupported"));
+        }
+
+        return list.OrderBy(o => o.DisplayName, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 }

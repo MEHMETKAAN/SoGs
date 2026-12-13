@@ -293,9 +293,14 @@
                             </StackPanel>
                         </Border>
 
-                        <Button Style="{StaticResource TextLinkBtn}" HorizontalAlignment="Left" Margin="0,0,0,14" Click="OnOpenNotepadClick">
-                            <TextBlock x:Name="LblOpenNotepad" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource Accent.Text}" />
-                        </Button>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                            <Button Style="{StaticResource TextLinkBtn}" Margin="0,0,18,0" Click="OnOpenNotepadClick">
+                                <TextBlock x:Name="LblOpenNotepad" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource Accent.Text}" />
+                            </Button>
+                            <Button x:Name="SimilarIssuesBtn" Style="{StaticResource TextLinkBtn}" Click="OnSimilarIssuesClick">
+                                <TextBlock x:Name="LblSimilarIssues" FontSize="12.5" Foreground="{DynamicResource Text.Secondary}" />
+                            </Button>
+                        </StackPanel>
 
                         <TextBlock x:Name="LblMethodHeading" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8" />
                         <UniformGrid Columns="2" Margin="0,0,-10,0">
@@ -316,6 +321,24 @@
                                 </StackPanel>
                             </Border>
                         </UniformGrid>
+
+                        <!-- Subtle secondary email fallback tucked quietly underneath GitHub -->
+                        <StackPanel x:Name="EmailFallbackWrap" Visibility="Collapsed" Margin="0,12,0,0">
+                            <Button x:Name="EmailToggleBtn" Style="{StaticResource TextLinkBtn}" HorizontalAlignment="Left" Click="OnToggleEmailFallbackClick">
+                                <TextBlock x:Name="LblNoGithubFallback" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" />
+                            </Button>
+                            <Border x:Name="EmailOptionsCard" Visibility="Collapsed" Style="{StaticResource InfoTile}" Margin="0,7,0,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="LblEmailDesc" FontSize="11.5" Foreground="{DynamicResource Text.Secondary}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                    <WrapPanel>
+                                        <Button x:Name="BtnOpenGmail" Style="{StaticResource GhostBtn}" Padding="10,5" FontSize="11.5" Margin="0,0,6,6" Click="OnOpenGmailClick" />
+                                        <Button x:Name="BtnOpenOutlook" Style="{StaticResource GhostBtn}" Padding="10,5" FontSize="11.5" Margin="0,0,6,6" Click="OnOpenOutlookClick" />
+                                        <Button x:Name="BtnOpenMailApp" Style="{StaticResource GhostBtn}" Padding="10,5" FontSize="11.5" Margin="0,0,6,6" Click="OnOpenMailAppClick" />
+                                        <Button x:Name="BtnOpenFolderEmail" Style="{StaticResource GhostBtn}" Padding="10,5" FontSize="11.5" Margin="0,0,0,6" Click="OnOpenReportFolderClick" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
 
                         <TextBlock x:Name="DoneStatusText" Visibility="Collapsed" FontSize="12" FontWeight="Medium"
                                    Foreground="{DynamicResource Level.Full}" Margin="0,10,0,0" />

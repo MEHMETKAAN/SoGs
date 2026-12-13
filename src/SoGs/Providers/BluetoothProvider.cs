@@ -18,7 +18,7 @@ public sealed class BluetoothProvider : IStandaloneProvider
         var list = new List<DeviceReading>();
         foreach (var d in devices)
         {
-            string canonicalKey = MapCanonicalKey(d);
+            var (canonicalKey, aliasDisplayName) = MapCanonical(d);
             if (isHidden is not null && isHidden(canonicalKey))
                 continue;
 
@@ -41,34 +41,39 @@ public sealed class BluetoothProvider : IStandaloneProvider
                     d.UpdatedUtc ?? DateTime.MinValue);
             }
 
-            string defaultName = canonicalKey == SteelSeriesProvider.Aerox3CanonicalKey
-                ? "Aerox 3 Wireless"
-                : d.Name;
-
             list.Add(new DeviceReading(
                 RawKey: $"bt:{d.AddressHash}",
                 CanonicalKey: canonicalKey,
-                DefaultName: defaultName,
+                DefaultName: aliasDisplayName ?? d.Name,
                 HardwareId: $"BT:{d.AddressHash}",
                 ProviderName: Name,
                 Kind: d.Kind,
                 Reading: reading,
                 IsConnected: d.IsConnected,
-                TransportPriority: 10));
+                TransportPriority: 10,
+                IsLive: d.IsConnected));
         }
 
         return list;
     }
 
-    internal static string MapCanonicalKey(BluetoothBatteryDevice d)
+    internal static (string CanonicalKey, string? DisplayName) MapCanonical(BluetoothBatteryDevice d)
     {
+        var alias = DeviceCatalog.Current.MatchBluetoothAlias(d.Name);
+        if (alias is not null)
+            return (alias.CanonicalKey, alias.DisplayName);
+
         string lower = d.Name.ToLowerInvariant();
         if (lower.Contains("aerox 3"))
-            return SteelSeriesProvider.Aerox3CanonicalKey;
+            return (SteelSeriesProvider.Aerox3CanonicalKey, "Aerox 3 Wireless");
+        if (lower.Contains("aerox 5"))
+            return (SteelSeriesProvider.Aerox5CanonicalKey, "Aerox 5 Wireless");
 
         if ((lower.Contains("dualsense") || lower.Contains("wireless controller")) && !string.IsNullOrEmpty(d.RawAddress))
-            return DualSenseProvider.BuildCanonicalKey(d.RawAddress);
+            return (DualSenseProvider.BuildCanonicalKey(d.RawAddress), null);
 
-        return $"bt:{d.AddressHash}";
+        return ($"bt:{d.AddressHash}", null);
     }
+
+    internal static string MapCanonicalKey(BluetoothBatteryDevice d) => MapCanonical(d).CanonicalKey;
 }

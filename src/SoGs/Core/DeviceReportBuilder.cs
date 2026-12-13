@@ -26,6 +26,22 @@ public static partial class DeviceReportBuilder
         return true;
     }
 
+    public static string BuildSimilarIssuesUrl(string? deviceQuery)
+    {
+        if (string.IsNullOrWhiteSpace(deviceQuery)) return AppPaths.IssuesUrl;
+        string encoded = Uri.EscapeDataString($"is:issue {deviceQuery.Trim()}");
+        return $"{AppPaths.IssuesUrl}?q={encoded}";
+    }
+
+    public static string BuildGmailComposeUrl(string email, string subject, string body) =>
+        $"https://mail.google.com/mail/?view=cm&fs=1&to={Uri.EscapeDataString(email)}&su={Uri.EscapeDataString(subject)}&body={Uri.EscapeDataString(body)}";
+
+    public static string BuildOutlookComposeUrl(string email, string subject, string body) =>
+        $"https://outlook.live.com/mail/0/deeplink/compose?to={Uri.EscapeDataString(email)}&subject={Uri.EscapeDataString(subject)}&body={Uri.EscapeDataString(body)}";
+
+    public static string BuildMailtoUrl(string email, string subject, string body) =>
+        $"mailto:{Uri.EscapeDataString(email)}?subject={Uri.EscapeDataString(subject)}&body={Uri.EscapeDataString(body)}";
+
     public static string BuildSanitizedReport(
         IReadOnlyList<ManualDeviceHint> manualHints,
         IReadOnlyList<MergedDevice> supportedDevices,

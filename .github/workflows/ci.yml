@@ -1,0 +1,46 @@
+name: CI — Build & Tests
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Validate devices.json schema
+        shell: pwsh
+        run: |
+          $raw = Get-Content devices.json -Raw | ConvertFrom-Json
+          if ($raw.schemaVersion -ne 1) { throw "Invalid schemaVersion" }
+          if ($raw.catalogVersion -lt 1) { throw "Invalid catalogVersion" }
+          if ($raw.steelseries.Count -lt 1) { throw "Empty steelseries list" }
+          Write-Host "devices.json OK (v$($raw.catalogVersion), $($raw.steelseries.Count) SteelSeries entries)"
+
+      - name: Check zero third-party NuGet packages
+        shell: pwsh
+        run: |
+          $pkgs = (Get-ChildItem src, tests -Recurse -Filter *.csproj | Select-String -Pattern 'PackageReference').Count
+          if ($pkgs -ne 0) { throw "Unexpected PackageReference found ($pkgs)" }
+          Write-Host "PackageReferences: 0"
+
+      - name: Build solution
+        run: dotnet build SoGs.sln -c Release
+
+      - name: Run unit test suite
+        run: dotnet run --project tests/SoGs.Tests/SoGs.Tests.csproj -c Release --no-build

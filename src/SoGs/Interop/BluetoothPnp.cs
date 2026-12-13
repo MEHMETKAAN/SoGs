@@ -63,6 +63,43 @@ public static partial class BluetoothPnp
 
     public static List<BluetoothBatteryDevice> Collect() => MergeRawNodes(ScanRaw());
 
+    /// <summary>
+    /// Returns currently connected Bluetooth devices that do NOT expose Windows' DEVPKEY_Bluetooth_Battery property,
+    /// so they can be listed inside the collapsed "Other connected devices" drawer with a clear explanation.
+    /// </summary>
+    public static List<OtherDeviceInfo> CollectConnectedWithoutBattery() =>
+        ExtractConnectedWithoutBattery(ScanRaw());
+
+    internal static List<OtherDeviceInfo> ExtractConnectedWithoutBattery(IReadOnlyList<RawBtNode> rawNodes)
+    {
+        var results = new List<OtherDeviceInfo>();
+        foreach (var group in rawNodes.GroupBy(n => NormalizeAddress(n.Address), StringComparer.OrdinalIgnoreCase))
+        {
+            string addr = group.Key;
+            if (string.IsNullOrEmpty(addr)) continue;
+            if (group.Any(n => n.Percent.HasValue)) continue;
+
+            var root = group.FirstOrDefault(n => n.IsRoot) ?? group.First();
+            if (!group.Any(n => n.IsConnected)) continue;
+
+            string? name = CleanName(root.Name) ?? group.Select(n => CleanName(n.Name)).FirstOrDefault(n => n is not null);
+            if (string.IsNullOrWhiteSpace(name)) continue;
+
+            uint? cod = root.ClassOfDevice ?? group.Select(n => n.ClassOfDevice).FirstOrDefault(c => c.HasValue);
+            DeviceKind kind = InferKind(name, cod);
+            string hash = HashAddress(addr);
+            results.Add(new OtherDeviceInfo(
+                Key: $"bt:{hash}",
+                DisplayName: name,
+                HardwareId: $"BT:{hash}",
+                Kind: kind,
+                Connection: ConnectionKind.Bluetooth,
+                ReasonKey: "other.btNoBattery"));
+        }
+
+        return results;
+    }
+
     public static string HashAddress(string normalizedMac)
     {
         byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes("sogs:bt:" + normalizedMac.Trim().ToLowerInvariant()));
@@ -264,6 +301,7 @@ public static partial class BluetoothPnp
         {
             uint major = (cod.Value >> 8) & 0x1F;
             uint minor = (cod.Value >> 2) & 0x3F;
+            if (major == 0x02) return DeviceKind.Phone; // Phone
             if (major == 0x04) return DeviceKind.Headset; // Audio/Video
             if (major == 0x05) // Peripheral
             {
@@ -274,14 +312,20 @@ public static partial class BluetoothPnp
         }
 
         string lower = name.ToLowerInvariant();
-        if (lower.Contains("aerox") || lower.Contains("mouse") || lower.Contains("mx master") || lower.Contains("viper") || lower.Contains("superlight"))
+        if (lower.Contains("arctis") || lower.Contains("nova") || lower.Contains("buds") || lower.Contains("airpods") || lower.Contains("headset") || lower.Contains("wh-") || lower.Contains("wf-"))
+            return DeviceKind.Headset;
+        if (lower.Contains("aerox") || lower.Contains("mouse") || lower.Contains("mx master") || lower.Contains("viper") || lower.Contains("superlight") || lower.Contains("rival") || lower.Contains("prime wireless"))
             return DeviceKind.Mouse;
         if (lower.Contains("dualsense") || lower.Contains("dualshock") || lower.Contains("xbox") || lower.Contains("controller") || lower.Contains("gamepad"))
             return DeviceKind.Controller;
-        if (lower.Contains("keyboard") || lower.Contains("keychron") || lower.Contains("aula"))
+        if (lower.Contains("keyboard") || lower.Contains("keychron") || lower.Contains("aula") || lower.Contains("mx keys"))
             return DeviceKind.Keyboard;
-        if (lower.Contains("arctis") || lower.Contains("nova") || lower.Contains("buds") || lower.Contains("airpods") || lower.Contains("headset") || lower.Contains("wh-") || lower.Contains("wf-"))
-            return DeviceKind.Headset;
+        if ((lower.Contains("galaxy") && !lower.Contains("watch") && !lower.Contains("tab") && !lower.Contains("book"))
+            || lower.Contains("iphone") || lower.Contains("pixel")
+            || lower.Contains("xiaomi") || lower.Contains("redmi") || lower.Contains("poco")
+            || lower.Contains("oneplus") || lower.Contains("oppo") || lower.Contains("vivo")
+            || lower.Contains("huawei") || lower.Contains("honor") || lower.Contains("phone"))
+            return DeviceKind.Phone;
         return DeviceKind.Unknown;
     }
 

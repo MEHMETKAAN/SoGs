@@ -32,12 +32,24 @@ public partial class SettingsWindow : Window
     public event Action<string>? PreviewNotificationRequested;
     public event Action? ReportDeviceRequested;
     public event Action? ReplayTourRequested;
+    public event Action? CheckUpdatesRequested;
+    public event Action<UpdateReleaseInfo>? UpdateInstallRequested;
     public Func<string, bool>? HotkeyChangeRequested;
+    private UpdateReleaseInfo? _availableUpdate;
 
     public SettingsWindow(Settings settings)
     {
         _settings = settings;
-        InitializeComponent();
+        // Guard XAML InitializeComponent so initial slider Value="62" / Value="20" NEVER overwrite loaded user settings!
+        _loading = true;
+        try
+        {
+            InitializeComponent();
+        }
+        finally
+        {
+            _loading = false;
+        }
 
         _saveDebounce.Tick += (_, _) => FlushPendingSave();
 
@@ -63,6 +75,7 @@ public partial class SettingsWindow : Window
         ThemeEngine.Changed += () => Dispatcher.Invoke(() =>
         {
             SyncChrome();
+            UpdateGlassControlsVisibility();
             if (_suppressFullRebuild)
             {
                 RenderLivePreviewCard();
@@ -205,6 +218,7 @@ public partial class SettingsWindow : Window
             LangEn.IsChecked = _settings.Language == "en";
 
             ChkAutostart.IsChecked = Autostart.IsEnabled();
+            ChkAutoUpdates.IsChecked = _settings.AutoCheckUpdates;
             UpdateHotkeyUi();
             ChkWidgetEnabled.IsChecked = _settings.WidgetEnabled;
             SideLeft.IsChecked = _settings.WidgetSide == "left";
@@ -261,6 +275,8 @@ public partial class SettingsWindow : Window
         SurfSystem.Content = L.T("appearance.surface.system");
         SurfSolid.Content = L.T("appearance.surface.solid");
         LblBlur.Text = L.T("appearance.blur");
+        LblBlurDisabledHint.Text = L.T("appearance.blurNeedsWinTransparency");
+        LblOpenWinColors.Text = L.T("appearance.openWinColors");
         LblOpacity.Text = L.T("appearance.opacity");
         LblBadgeStyle.Text = L.T("appearance.badgeStyle");
         BadgePill.Content = L.T("appearance.badge.pill");
@@ -278,6 +294,8 @@ public partial class SettingsWindow : Window
         LangTr.Content = L.T("general.lang.tr");
         LangEn.Content = L.T("general.lang.en");
         LblStartup.Text = L.T("general.startup");
+        LblAutoUpdates.Text = L.T("update.autoTitle");
+        LblAutoUpdatesDesc.Text = L.T("update.autoDesc");
         LblHotkey.Text = L.T("general.hotkey");
         LblHotkeyDesc.Text = L.T("general.hotkeyDesc");
         HotkeyResetBtn.Content = L.T("general.hotkeyReset");
@@ -330,8 +348,16 @@ public partial class SettingsWindow : Window
 
         LblAboutBack.Text = L.T("about.back");
         LblAboutTitle.Text = L.T("about.title");
-        LblAboutAppVer.Text = $"SoG's {AppPaths.AppVersion}";
+        LblAboutAppVer.Text = $"SoG's {AppPaths.AppVersion} ({AppPaths.CurrentEdition})";
         LblAboutSubtitle.Text = L.T("about.subtitle");
+        var cat = DeviceCatalog.Current;
+        int modelCount = cat.SteelSeriesByPid.Count + cat.LogitechReceivers.Count + cat.LogitechHeadsetsByPid.Count;
+        LblAboutCatalog.Text = L.F("update.catalogInfo", cat.CatalogVersion, modelCount);
+        LblAboutCheckUpdates.Text = _availableUpdate is not null
+            ? $"{L.F("update.bannerTitle", _availableUpdate.Version)} — {L.T("update.installBtn")}"
+            : L.T("update.checkNow");
+        if (string.IsNullOrEmpty(LblAboutUpdateStatus.Text))
+            LblAboutUpdateStatus.Text = L.T("update.upToDate");
         LblAboutGithub.Text = L.T("about.viewGithub");
         LblAboutReleases.Text = L.T("about.viewReleases");
         LblAboutReleasesDesc.Text = L.T("about.viewReleasesDesc");
@@ -732,7 +758,14 @@ public partial class SettingsWindow : Window
         var vis = _settings.Surface == "glass" ? Visibility.Visible : Visibility.Collapsed;
         GlassBlurRow.Visibility = vis;
         GlassOpacityRow.Visibility = vis;
+
+        bool winTrans = ThemeEngine.TransparencyEnabled;
+        ChkGlassBlur.IsEnabled = winTrans;
+        ChkGlassBlur.Opacity = winTrans ? 1.0 : 0.45;
+        GlassBlurNotice.Visibility = (!winTrans && _settings.Surface == "glass") ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    private void OnOpenWinColorsClick(object sender, RoutedEventArgs e) => OpenExternalUrl("ms-settings:colors");
 
     private void OnWheelColorChanged(Color color, bool _)
     {
@@ -836,6 +869,8 @@ public partial class SettingsWindow : Window
     {
         if (_loading) return;
         _settings.WidgetEnabled = ChkWidgetEnabled.IsChecked == true;
+        _settings.AutoCheckUpdates = ChkAutoUpdates.IsChecked == true;
+        _settings.AutoSyncCatalog = ChkAutoUpdates.IsChecked == true;
         _settings.WidgetSide = SideLeft.IsChecked == true ? "left" : "right";
         _settings.WidgetAutoHide = VisAutoHide.IsChecked == true;
         _settings.NotifyLowBattery = ChkNotifyLow.IsChecked == true;
@@ -874,6 +909,35 @@ public partial class SettingsWindow : Window
     {
         _showingAbout = false;
         ShowActiveTab(animate: true, slideFromX: -12);
+    }
+
+    public void SetUpdateStatus(UpdateReleaseInfo? info, string statusText, bool busy = false)
+    {
+        void Apply()
+        {
+            _availableUpdate = info;
+            CheckUpdatesNowBtn.IsEnabled = !busy;
+            LblAboutCheckUpdates.Text = info is not null
+                ? $"{L.F("update.bannerTitle", info.Version)} — {L.T("update.installBtn")}"
+                : L.T("update.checkNow");
+            LblAboutUpdateStatus.Text = statusText;
+            var cat = DeviceCatalog.Current;
+            int modelCount = cat.SteelSeriesByPid.Count + cat.LogitechReceivers.Count + cat.LogitechHeadsetsByPid.Count;
+            LblAboutCatalog.Text = L.F("update.catalogInfo", cat.CatalogVersion, modelCount);
+        }
+        if (Dispatcher.CheckAccess()) Apply();
+        else Dispatcher.Invoke(Apply);
+    }
+
+    private void OnCheckUpdatesNowClick(object sender, RoutedEventArgs e)
+    {
+        if (_availableUpdate is not null)
+        {
+            UpdateInstallRequested?.Invoke(_availableUpdate);
+            return;
+        }
+        SetUpdateStatus(null, L.T("update.checking"), busy: true);
+        CheckUpdatesRequested?.Invoke();
     }
 
     private void OnOpenGithubClick(object sender, RoutedEventArgs e) => OpenExternalUrl(AppPaths.RepoUrl);

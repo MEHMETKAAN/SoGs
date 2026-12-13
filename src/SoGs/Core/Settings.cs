@@ -24,6 +24,7 @@ public sealed record HiddenDeviceEntry(
 public sealed class Settings
 {
     public const string DefaultHex = "#F5BE41";
+    public const int DefaultGlassOpacity = 62;
 
     private static readonly HashSet<string> ValidThemes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -58,7 +59,7 @@ public sealed class Settings
     public bool GlassBlur { get; set; } = true;
 
     [JsonPropertyName("glassOpacity")]
-    public int GlassOpacity { get; set; } = 32;
+    public int GlassOpacity { get; set; } = DefaultGlassOpacity;
 
     [JsonPropertyName("logo")]
     public string Logo { get; set; } = "vector";
@@ -125,6 +126,12 @@ public sealed class Settings
 
     [JsonPropertyName("onboardingCompleted")]
     public bool OnboardingCompleted { get; set; } = false;
+
+    [JsonPropertyName("autoCheckUpdates")]
+    public bool AutoCheckUpdates { get; set; } = true;
+
+    [JsonPropertyName("autoSyncCatalog")]
+    public bool AutoSyncCatalog { get; set; } = true;
 
     [JsonPropertyName("allowedHidVendors")]
     public HashSet<string> AllowedHidVendors { get; set; } = new(StringComparer.OrdinalIgnoreCase);

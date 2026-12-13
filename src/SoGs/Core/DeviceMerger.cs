@@ -124,7 +124,8 @@ public static class DeviceMerger
                 IsStaleCache: false,
                 IsPinned: ov?.Pinned ?? false,
                 CustomLowThreshold: ov?.LowBatteryThreshold,
-                LastSeenUtc: liveLevel.Reading.ReadUtc);
+                LastSeenUtc: liveLevel.Reading.ReadUtc,
+                IsLive: liveLevel.IsLive);
         }
 
         // 2. Actively connected wired device without numeric battery bytes (e.g., Nova 3 wired 2267 fallback).

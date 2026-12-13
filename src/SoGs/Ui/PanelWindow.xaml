@@ -123,6 +123,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
@@ -168,8 +169,29 @@
                 </StackPanel>
             </DockPanel>
 
+            <!-- Update Available Banner (shown only when a newer GitHub Release exists) -->
+            <Border x:Name="UpdateBanner" Grid.Row="2" Visibility="Collapsed"
+                    Margin="14,0,14,9" Padding="10,7" CornerRadius="9"
+                    Background="{DynamicResource Accent.Soft}" BorderBrush="{DynamicResource Tile.Stroke}" BorderThickness="1">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="UpdateInstallBtn" Style="{StaticResource AllowPrimaryBtn}" Padding="10,4" FontSize="11.5"
+                                Content="Güncelle" Click="OnUpdateInstallClick" />
+                        <Button x:Name="UpdateDismissBtn" Width="22" Height="22" Margin="4,0,0,0" Cursor="Hand" Focusable="False"
+                                Background="Transparent" BorderThickness="0" Click="OnUpdateDismissClick">
+                            <TextBlock Text="✕" FontSize="10.5" Foreground="{DynamicResource Text.Secondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                        <Ellipse Width="6" Height="6" Fill="{DynamicResource Accent}" Margin="0,1,7,0" VerticalAlignment="Center" />
+                        <TextBlock x:Name="UpdateBannerText" FontSize="12" FontWeight="Medium"
+                                   Foreground="{DynamicResource Text.Primary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
             <!-- Low Battery Summary Strip (shown cleanly whenever 1+ active devices are below threshold) -->
-            <Border x:Name="LowBatteryBanner" Grid.Row="2" Visibility="Collapsed"
+            <Border x:Name="LowBatteryBanner" Grid.Row="3" Visibility="Collapsed"
                     Margin="14,0,14,9" Padding="10,6" CornerRadius="9"
                     Background="#1FFF5466" BorderBrush="#48FF5466" BorderThickness="1">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -180,13 +202,13 @@
             </Border>
 
             <!-- Devices Scroll Area -->
-            <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+            <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                           MaxHeight="480" Padding="12,0,12,8">
                 <StackPanel x:Name="CardsHost" />
             </ScrollViewer>
 
             <!-- Clean Footer -->
-            <Border Grid.Row="4" BorderBrush="{DynamicResource Divider}" BorderThickness="0,1,0,0" Padding="16,9">
+            <Border Grid.Row="5" BorderBrush="{DynamicResource Divider}" BorderThickness="0,1,0,0" Padding="16,9">
                 <DockPanel>
                     <TextBlock x:Name="LastReadText" FontSize="12" Foreground="{DynamicResource Text.Tertiary}" VerticalAlignment="Center" />
                     <Ellipse DockPanel.Dock="Right" Width="6" Height="6" HorizontalAlignment="Right"

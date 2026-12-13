@@ -53,6 +53,7 @@ public partial class App : Application
         var registry = new ProviderRegistry(new IStandaloneProvider[]
         {
             new SteelSeriesProvider(),
+            new LogitechProvider(),
             new DualSenseProvider(),
             new BluetoothProvider(),
             new StandardHidBatteryProvider(),
@@ -91,6 +92,9 @@ public partial class App : Application
 
             if (!_settings.OnboardingCompleted)
                 OpenOnboardingTour();
+
+            if (_settings.AutoCheckUpdates || _settings.AutoSyncCatalog)
+                _ = RunStartupGithubSyncAsync();
         }
     }
 
@@ -135,9 +139,13 @@ public partial class App : Application
         _settingsWindow.PreviewNotificationRequested += place => DeliverPreviewNotice(place);
         _settingsWindow.ReportDeviceRequested += () => OpenDeviceReportWizard();
         _settingsWindow.ReplayTourRequested += () => OpenOnboardingTour();
+        _settingsWindow.CheckUpdatesRequested += () => _ = CheckUpdatesManualAsync();
+        _settingsWindow.UpdateInstallRequested += info => _ = InstallUpdateAsync(info);
 
         _panel.RefreshRequested += () => TriggerManualRefresh();
         _panel.SettingsRequested += () => _settingsWindow.OpenAndFocus();
+        _panel.ReportDeviceRequested += () => OpenDeviceReportWizard();
+        _panel.UpdateInstallRequested += info => _ = InstallUpdateAsync(info);
         _panel.PanelShown += () =>
         {
             if (!_demoMode && !_tourOverlayActive) _ = _readingService.OnPanelOpenedAsync();
@@ -305,12 +313,103 @@ public partial class App : Application
 
     private void PushDevicesToUi(IReadOnlyList<MergedDevice> devices, DateTime? lastReadUtc, bool evaluateAlerts, bool isInitial = false)
     {
-        _panel.UpdateDevices(devices, lastReadUtc);
+        var others = (_demoMode || _tourOverlayActive) ? Array.Empty<OtherDeviceInfo>() : _readingService.OtherDevices;
+        _panel.UpdateDevices(devices, lastReadUtc, others);
         _widget.UpdateDevices(devices, lastReadUtc);
         _settingsWindow.UpdateLivePreview(devices);
         _tray.UpdateVisuals(devices);
         if (evaluateAlerts)
             _notifications.Evaluate(devices, isInitial);
+    }
+
+    private async Task RunStartupGithubSyncAsync()
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(4)).ConfigureAwait(false);
+
+            if (_settings.AutoSyncCatalog)
+            {
+                bool catalogUpdated = await UpdateService.SyncCatalogAsync().ConfigureAwait(false);
+                if (catalogUpdated)
+                    await _readingService.RefreshFullAsync(force: true).ConfigureAwait(false);
+            }
+
+            if (_settings.AutoCheckUpdates)
+            {
+                var info = await UpdateService.CheckForUpdateAsync().ConfigureAwait(false);
+                if (info is not null)
+                {
+                    _panel.SetAvailableUpdate(info);
+                    _settingsWindow.SetUpdateStatus(info, L.F("update.bannerTitle", info.Version));
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("App.StartupGithubSync", ex);
+        }
+    }
+
+    private async Task CheckUpdatesManualAsync()
+    {
+        try
+        {
+            bool catalogUpdated = await UpdateService.SyncCatalogAsync().ConfigureAwait(false);
+            if (catalogUpdated)
+                await _readingService.RefreshFullAsync(force: true).ConfigureAwait(false);
+
+            var info = await UpdateService.CheckForUpdateAsync().ConfigureAwait(false);
+            if (info is not null)
+            {
+                _panel.SetAvailableUpdate(info);
+                _settingsWindow.SetUpdateStatus(info, L.F("update.bannerTitle", info.Version));
+            }
+            else
+            {
+                _settingsWindow.SetUpdateStatus(null, L.T("update.upToDate"));
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("App.CheckUpdatesManual", ex);
+            _settingsWindow.SetUpdateStatus(null, L.T("update.failed"));
+        }
+    }
+
+    private async Task InstallUpdateAsync(UpdateReleaseInfo info)
+    {
+        var progress = new Progress<int>(pct =>
+        {
+            string txt = pct >= 100 ? L.T("update.verifying") : L.F("update.downloading", pct);
+            _panel.SetUpdateProgress(txt, busy: true);
+            _settingsWindow.SetUpdateStatus(info, txt, busy: true);
+        });
+
+        _panel.SetUpdateProgress(L.F("update.downloading", 0), busy: true);
+        _settingsWindow.SetUpdateStatus(info, L.F("update.downloading", 0), busy: true);
+
+        var (ok, stagedExe, err) = await UpdateService.DownloadAndVerifyUpdateAsync(info, progress).ConfigureAwait(false);
+        if (!ok || string.IsNullOrEmpty(stagedExe))
+        {
+            string failMsg = $"{L.T("update.failed")}: {err}";
+            _panel.SetUpdateProgress(L.T("update.failed"), busy: false);
+            _settingsWindow.SetUpdateStatus(info, failMsg, busy: false);
+            return;
+        }
+
+        _panel.SetUpdateProgress(L.T("update.restarting"), busy: true);
+        _settingsWindow.SetUpdateStatus(info, L.T("update.restarting"), busy: true);
+
+        if (UpdateService.LaunchSelfReplaceAndRestart(stagedExe))
+        {
+            await Dispatcher.InvokeAsync(Shutdown);
+        }
+        else
+        {
+            _panel.SetUpdateProgress(L.T("update.failed"), busy: false);
+            _settingsWindow.SetUpdateStatus(info, L.T("update.failed"), busy: false);
+        }
     }
 
     private void DeliverNotice(AppNotice notice)

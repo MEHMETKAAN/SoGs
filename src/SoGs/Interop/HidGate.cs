@@ -11,7 +11,7 @@ namespace SoGs.Interop;
 /// </summary>
 public static class HidGate
 {
-    public const int MaxAsksPerTurn = 24;
+    public const int MaxAsksPerTurn = 48;
     private static readonly object AskLock = new();
     private static int _asksThisTurn;
 
@@ -23,6 +23,10 @@ public static class HidGate
     public static bool IsVendor(HidCollection c) =>
         c.UsagePage >= 0xFF00 && !IsSystemReserved(c.UsagePage, c.Usage);
 
+    public static bool CanAsk(HidCollection c, bool allowConsumerControl = false) =>
+        !IsSystemReserved(c.UsagePage, c.Usage)
+        && (IsVendor(c) || (allowConsumerControl && c.UsagePage == 0x000C && c.Usage == 0x0001));
+
     public static byte[] Normalize(byte[] request, byte[] reply)
     {
         if (request.Length > 0 && request[0] == 0x00 && reply.Length > 0 && reply[0] == 0x00)
@@ -30,11 +34,10 @@ public static class HidGate
         return reply;
     }
 
-    public static byte[]? Ask(HidCollection col, byte[] request, TimeSpan timeout, Func<byte[], bool>? matcher = null)
+    public static byte[]? Ask(HidCollection col, byte[] request, TimeSpan timeout, Func<byte[], bool>? matcher = null, bool allowConsumerControl = false)
     {
         if (col is null || request is null || request.Length == 0) return null;
-        if (IsSystemReserved(col.UsagePage, col.Usage)) return null;
-        if (!IsVendor(col)) return null;
+        if (!CanAsk(col, allowConsumerControl)) return null;
         if (col.OutputLen < request.Length || col.InputLen <= 0) return null;
 
         if (Interlocked.Increment(ref _asksThisTurn) > MaxAsksPerTurn)
@@ -46,6 +49,136 @@ public static class HidGate
         lock (AskLock)
         {
             return AskCore(col, request, timeout, matcher);
+        }
+    }
+
+    /// <summary>
+    /// Writes a request on <paramref name="sendCol"/> while listening across multiple sibling vendor collections
+    /// (required for Logitech HID++ 2.0 where a short 0x10 request may receive a long 0x11 response on a sibling collection).
+    /// </summary>
+    public static byte[]? AskMulti(
+        IReadOnlyList<HidCollection> listenCols,
+        HidCollection sendCol,
+        byte[] request,
+        TimeSpan timeout,
+        Func<byte[], bool> matcher)
+    {
+        if (sendCol is null || request is null || request.Length == 0) return null;
+        if (!CanAsk(sendCol)) return null;
+        if (sendCol.OutputLen < request.Length) return null;
+
+        if (Interlocked.Increment(ref _asksThisTurn) > MaxAsksPerTurn)
+            return null;
+
+        var validListen = listenCols
+            .Where(c => CanAsk(c) && c.InputLen > 0)
+            .GroupBy(c => c.Path, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First())
+            .ToList();
+        if (validListen.Count == 0) return null;
+
+        lock (AskLock)
+        {
+            return AskMultiCore(validListen, sendCol, request, timeout, matcher);
+        }
+    }
+
+    private static byte[]? AskMultiCore(
+        List<HidCollection> listenCols,
+        HidCollection sendCol,
+        byte[] request,
+        TimeSpan timeout,
+        Func<byte[], bool> matcher)
+    {
+        var handles = new List<(HidCollection Col, IntPtr Handle)>();
+        IntPtr sendHandle = InvalidHandle;
+        try
+        {
+            foreach (var c in listenCols)
+            {
+                bool isSender = string.Equals(c.Path, sendCol.Path, StringComparison.OrdinalIgnoreCase);
+                IntPtr h = CreateFile(
+                    c.Path,
+                    isSender ? (GENERIC_READ | GENERIC_WRITE) : GENERIC_READ,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE,
+                    IntPtr.Zero,
+                    OPEN_EXISTING,
+                    FILE_FLAG_OVERLAPPED,
+                    IntPtr.Zero);
+                if (h == InvalidHandle) continue;
+                HidD_SetNumInputBuffers(h, 64);
+                HidD_FlushQueue(h);
+                handles.Add((c, h));
+                if (isSender) sendHandle = h;
+            }
+
+            if (sendHandle == InvalidHandle)
+            {
+                sendHandle = CreateFile(
+                    sendCol.Path,
+                    GENERIC_READ | GENERIC_WRITE,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE,
+                    IntPtr.Zero,
+                    OPEN_EXISTING,
+                    FILE_FLAG_OVERLAPPED,
+                    IntPtr.Zero);
+                if (sendHandle == InvalidHandle) return null;
+                handles.Add((sendCol, sendHandle));
+            }
+
+            var outBuf = new byte[sendCol.OutputLen];
+            Buffer.BlockCopy(request, 0, outBuf, 0, request.Length);
+            if (!WriteOverlapped(sendHandle, outBuf, TimeSpan.FromMilliseconds(Math.Min(1000, timeout.TotalMilliseconds))))
+                return null;
+
+            using var cts = new CancellationTokenSource(timeout);
+            byte[]? matched = null;
+            var signal = new ManualResetEventSlim(false);
+            var tasks = new List<Task>(handles.Count);
+
+            foreach (var (col, h) in handles)
+            {
+                if (col.InputLen <= 0) continue;
+                var colCopy = col;
+                var hCopy = h;
+                tasks.Add(Task.Run(() =>
+                {
+                    var sw = Stopwatch.StartNew();
+                    int skipped = 0;
+                    while (!cts.IsCancellationRequested && sw.Elapsed < timeout && skipped < 32)
+                    {
+                        var remaining = timeout - sw.Elapsed;
+                        if (remaining <= TimeSpan.Zero) break;
+                        var reply = ReadOverlapped(hCopy, colCopy.InputLen, TimeSpan.FromMilliseconds(Math.Min(200, remaining.TotalMilliseconds)));
+                        if (reply is null) continue;
+                        if (matcher(reply))
+                        {
+                            if (Interlocked.CompareExchange(ref matched, reply, null) is null)
+                            {
+                                signal.Set();
+                                cts.Cancel();
+                            }
+                            return;
+                        }
+                        skipped++;
+                    }
+                }));
+            }
+
+            signal.Wait(timeout);
+            try { cts.Cancel(); } catch { }
+            Task.WaitAll(tasks.ToArray(), TimeSpan.FromMilliseconds(600));
+            return matched;
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"HidGate.AskMulti({sendCol.HardwareId})", ex);
+            return null;
+        }
+        finally
+        {
+            foreach (var (_, h) in handles)
+                CloseHandle(h);
         }
     }
 

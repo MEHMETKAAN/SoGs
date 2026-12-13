@@ -109,7 +109,9 @@ internal sealed class BlurUnderlay : IDisposable
 
         IntPtr unknown = ((WinRT.IWinRTObject)_compositor).NativeObject.ThisPtr;
         var interop = (ICompositorDesktopInterop)Marshal.GetObjectForIUnknown(unknown);
-        interop.CreateDesktopWindowTarget(_host.Handle, owner.Topmost, out IntPtr raw);
+        // isTopmost=true places the Composition target on top of the host HWND's own visual surface
+        // (independent of WS_EX_TOPMOST); passing false prevents blur from rendering on non-topmost modals like Settings.
+        interop.CreateDesktopWindowTarget(_host.Handle, true, out IntPtr raw);
         try { _target = Windows.UI.Composition.Desktop.DesktopWindowTarget.FromAbi(raw); }
         finally { Marshal.Release(raw); }
 

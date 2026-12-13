@@ -34,6 +34,11 @@ public static class DeviceIcons
             "M5.4,12.3 L7.4,12.3 M10.2,12.3 L13.8,12.3 M16.6,12.3 L18.8,12.3 " +
             "M7.4,15.2 L16.6,15.2",
 
+        // Sleek smartphone silhouette with earpiece speaker and bottom home indicator bar.
+        DeviceKind.Phone =>
+            "M7.4,2.8 L16.6,2.8 C17.7,2.8 18.5,3.6 18.5,4.7 L18.5,19.3 C18.5,20.4 17.7,21.2 16.6,21.2 L7.4,21.2 C6.3,21.2 5.5,20.4 5.5,19.3 L5.5,4.7 C5.5,3.6 6.3,2.8 7.4,2.8 Z " +
+            "M10.4,5.4 L13.6,5.4 M10.6,18.4 L13.4,18.4",
+
         // Clean rounded wireless battery cell for generic Bluetooth/unknown devices.
         _ =>
             "M4.5,7.2 L18.5,7.2 C19.6,7.2 20.5,8.1 20.5,9.2 L20.5,14.8 C20.5,15.9 19.6,16.8 18.5,16.8 L4.5,16.8 C3.4,16.8 2.5,15.9 2.5,14.8 L2.5,9.2 C2.5,8.1 3.4,7.2 4.5,7.2 Z " +
@@ -72,5 +77,17 @@ public static class DeviceIcons
         StrokeStartLineCap = PenLineCap.Round,
         StrokeEndLineCap = PenLineCap.Round,
         StrokeLineJoin = PenLineJoin.Round,
+    };
+
+    /// <summary>
+    /// Filled luminous lightning bolt glyph used next to the "Charging" status label.
+    /// </summary>
+    public static System.Windows.Shapes.Path CreateChargingBoltIcon(double size, Brush fill) => new()
+    {
+        Data = Geometry.Parse("M13.6,2 L5.2,13.4 L11.4,13.4 L10.2,22 L18.8,10.4 L12.6,10.4 Z"),
+        Width = size,
+        Height = size,
+        Stretch = Stretch.Uniform,
+        Fill = fill,
     };
 }

@@ -1,0 +1,80 @@
+name: Device Report Bot
+
+on:
+  issues:
+    types: [ opened, labeled ]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  analyze-device-report:
+    if: contains(github.event.issue.labels.*.name, 'device-support')
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Parse report & prepare devices.json update if known protocol family
+        id: bot
+        shell: pwsh
+        env:
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: powershell -ExecutionPolicy Bypass -File tools/device-bot.ps1
+
+      - name: Verify tests when devices.json changed
+        if: steps.bot.outputs.pr_ready == 'true'
+        run: dotnet run --project tests/SoGs.Tests/SoGs.Tests.csproj -c Release
+
+      - name: Open ready-to-merge Pull Request
+        if: steps.bot.outputs.pr_ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          DEVICE_LABEL: ${{ steps.bot.outputs.device_label }}
+        shell: pwsh
+        run: |
+          $issueNum = $env:ISSUE_NUMBER
+          $label = $env:DEVICE_LABEL
+          $branch = "bot/device-issue-$issueNum"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b $branch
+          git add devices.json
+          git commit -m "Cihaz kataloğu: $label eklendi (#$issueNum)"
+          git push -u origin $branch --force
+
+          $prTemplate = @'
+          Closes #__ISSUE__
+
+          Otomatik cihaz botu tarafından oluşturuldu.
+          Birleştirildiğinde tüm SoG's kullanıcıları yeni `.exe` indirmeden güncel `devices.json` kataloğunu sessizce alacaktır.
+          '@
+          $prBody = $prTemplate.Replace('__ISSUE__', $issueNum)
+          $bodyFile = "bot-pr-body.md"
+          [System.IO.File]::WriteAllText($bodyFile, $prBody, (New-Object System.Text.UTF8Encoding($false)))
+
+          gh pr create `
+            --title "Cihaz desteği: $label (#$issueNum)" `
+            --body-file $bodyFile `
+            --base main `
+            --head $branch
+
+      - name: Post diagnostic summary on Issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        shell: pwsh
+        run: |
+          if (Test-Path "bot-comment.md") {
+            gh issue comment $env:ISSUE_NUMBER --body-file "bot-comment.md"
+          }

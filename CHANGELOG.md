@@ -1,5 +1,22 @@
 # Sürüm Geçmişi (Changelog)
 
+## v1.2.0 — Otomatik Güncelleyici, Cihaz Kataloğu, Aerox 5 & Logitech Desteği (2026-12-13)
+
+### Kritik Hata Düzeltmeleri
+- **Ayarların Açılışta Sıfırlanması Giderildi:** `SettingsWindow` başlatılırken XAML kaydırıcılarının (`Cam opaklığı` ve `Düşük pil eşiği`) kayıtlı `settings.json` ayarlarını varsayılana sıfırlaması düzeltildi.
+- **Arka Plan Bulanıklığı & İlk Açılış Okunabilirliği:** Ayarlar penceresinde `BlurUnderlay` Composition hedefinin çizilmemesi düzeltildi; varsayılan cam opaklığı `%32 → %62` yapılarak parlak duvar kâğıtlarında dahi okunaklı koyu cam sağlandı. Windows'ta *"Saydamlık efektleri"* kapalıysa net uyarı ve tek tıkla Windows renk ayarları bağlantısı eklendi.
+
+### Donanım, Otomasyon & Güncellemeler
+- **Veri Tabanlı `devices.json` Kataloğu & Sessiz Uzak Senkronizasyon:** **SteelSeries Aerox 5 Wireless (`1038:1852` / `1854`)** ile birlikte tüm SteelSeries kablosuz ailesi (*Aerox 3/5/9, Prime, Rival 3/650, Arctis 1/7/7+/Pro/Nova 3/5/7/Pro/GameBuds*) ve **Logitech HID++ 2.0** dinamik alıcı/kulaklık desteği eklendi. GitHub'daki `devices.json` güncellendiğinde yeni `.exe` indirmeye gerek kalmadan yeni modeller sessizce senkronize olur.
+- **GitHub Otomatik Güncelleyici (0 NuGet, SHA-256 Doğrulamalı):** Yalnızca `github.com/MEHMETKAAN/SoGs` üzerinden yeni sürüm kontrolü, panel/Ayarlar güncelleme şeridi ve tek tıkla kriptografik SHA-256 doğrulamalı güncelleme eklendi *(Ayarlar'dan kapatılabilir)*.
+- **Düşük RAM `Portable.zip` Paketleme & GitHub Actions CI/CD:** Tek-dosya içi sıkıştırma yerine sıkıştırmasız `Portable.zip` ile hem ~64 MB indirme boyutu hem daha düşük RAM kullanımı sağlandı. Otomatik CI testi, otomatik Release derleme ve otomatik `[Cihaz]` Issue → PR cihaz botu eklendi.
+
+### Arayüz & Sihirbaz İyileştirmeleri
+- **Canlı Bluetooth `anlık` Etiketi & Telefon Simgesi:** Yalnızca Windows Bluetooth PnP üzerinden canlı okunan bağlı cihazlarda `anlık` etiketi ve telefonlar için özel telefon simgesi eklendi.
+- **`⚡ Şarj oluyor` İkonu:** Şarj olurken `< %100` durumunda şimşek simgeli `⚡ Şarj oluyor`, `%100`'de `Tam şarj` görünümü.
+- **Diğer Bağlı Cihazlar Bölümü:** Pil verisi göndermeyen bağlı Bluetooth cihazları ve henüz desteklenmeyen kablosuz USB alıcıları için panelin altında varsayılanda kapalı duran `Diğer bağlı cihazlar (N)` açılır bölümü eklendi.
+- **Geliştirilmiş Cihaz Bildir Sihirbazı:** GitHub ana yöntem olarak öne çıkarıldı, *"Benzer açık talepleri gör"* bağlantısı ve ikincil e-posta gönderim seçeneği eklendi.
+
 ## v1.1.0 — Animasyonlar, Rehberli Kurulum ve Cihaz Bildir Sihirbazı (2026-12-11)
 
 ### Arayüz, Animasyonlar & Görsel İyileştirmeler

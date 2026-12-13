@@ -19,7 +19,7 @@ public static class CoreTests
         Assert.Equal("#F5BE41", s.CustomHex);
         Assert.Equal("glass", s.Surface);
         Assert.True(s.GlassBlur);
-        Assert.Equal(32, s.GlassOpacity);
+        Assert.Equal(Settings.DefaultGlassOpacity, s.GlassOpacity);
         Assert.Equal("vector", s.Logo);
         Assert.Equal("pill", s.BadgeStyle);
         Assert.Equal("theme", s.ColorMode);
@@ -35,6 +35,8 @@ public static class CoreTests
         Assert.Equal(5, s.UsbRefreshMinutes);
         Assert.True(s.DualSenseBtAutoWake);
         Assert.Equal("Ctrl+Alt+B", s.PanelHotkey);
+        Assert.True(s.AutoCheckUpdates);
+        Assert.True(s.AutoSyncCatalog);
     }
 
     [Fact]

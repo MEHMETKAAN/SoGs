@@ -160,7 +160,9 @@ public partial class OnboardingWindow : Window
     private void RenderLiveDeviceCheck()
     {
         FoundDevicesHost.Children.Clear();
-        var live = _devicesProvider().Where(d => d.IsConnected && !d.IsStaleCache).ToList();
+        var live = _devicesProvider()
+            .Where(d => (d.IsConnected && !d.IsStaleCache) || (d.IsStaleCache && !d.Reading.HasLevel))
+            .ToList();
 
         if (live.Count > 0)
         {
@@ -174,9 +176,11 @@ public partial class OnboardingWindow : Window
                 var row = new DockPanel();
                 string rightText = d.NeedsPermission
                     ? L.T("panel.permissionAllow")
-                    : d.Reading.Percent.HasValue
-                        ? L.FormatPercent(d.Reading.Percent.Value)
-                        : d.Reading.Coarse.HasValue ? L.CoarseLabel(d.Reading.Coarse.Value) : L.T("status.wired");
+                    : d.IsStaleCache
+                        ? L.T("panel.offlineStandby")
+                        : d.Reading.Percent.HasValue
+                            ? L.FormatPercent(d.Reading.Percent.Value)
+                            : d.Reading.Coarse.HasValue ? L.CoarseLabel(d.Reading.Coarse.Value) : L.T("status.wired");
 
                 var rightTb = new TextBlock
                 {

@@ -14,12 +14,18 @@
     <AssemblyName>SoGs</AssemblyName>
     <RootNamespace>SoGs</RootNamespace>
     <Product>SoG's</Product>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <StartupObject>SoGs.Program</StartupObject>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Reproducible builds: strip local machine directory paths from compiled binaries. -->
+    <PathMap>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '..', '..'))=/sogs/</PathMap>
   </PropertyGroup>
+
+  <ItemGroup Condition="'$(SoGsEdition)' != ''">
+    <AssemblyMetadata Include="SoGsEdition" Value="$(SoGsEdition)" />
+  </ItemGroup>
 
   <ItemGroup>
     <ApplicationDefinition Remove="App.xaml" />
@@ -35,6 +41,7 @@
   <ItemGroup>
     <Resource Include="Assets\original-bolt.png" />
     <Resource Include="Assets\app.ico" />
+    <EmbeddedResource Include="..\..\devices.json" LogicalName="SoGs.devices.json" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,0 +1,256 @@
+{
+  "schemaVersion": 1,
+  "catalogVersion": 1,
+  "updatedUtc": "2026-12-13T14:00:00Z",
+  "steelseries": [
+    {
+      "canonicalKey": "steelseries:arctis-nova-3-wireless",
+      "name": "Arctis Nova 3 Wireless",
+      "pids": ["2269", "226D"],
+      "interfaceIndex": 3,
+      "usagePage": "FFC0",
+      "protocol": "nova5",
+      "kind": "Headset",
+      "connection": "Dongle"
+    },
+    {
+      "canonicalKey": "steelseries:arctis-nova-3-wireless",
+      "name": "Arctis Nova 3 Wireless",
+      "pids": ["2267"],
+      "interfaceIndex": 0,
+      "usagePage": "FFC0",
+      "protocol": "nova5",
+      "kind": "Headset",
+      "connection": "Wired",
+      "wiredFallback": true
+    },
+    {
+      "canonicalKey": "steelseries:arctis-nova-5",
+      "name": "Arctis Nova 5 Wireless",
+      "pids": ["2232", "2253"],
+      "interfaceIndex": 3,
+      "usagePage": "FFC0",
+      "protocol": "nova5",
+      "kind": "Headset",
+      "connection": "Dongle"
+    },
+    {
+      "canonicalKey": "steelseries:arctis-nova-7",
+      "name": "Arctis Nova 7 Wireless",
+      "pids": ["2202", "22A1", "227E", "2206", "2258", "229E", "22AD", "223A", "22A9", "227A", "22A4", "22A5", "220A", "22A7", "2298"],
+      "interfaceIndex": 3,
+      "usagePage": "FFC0",
+      "protocol": "nova7",
+      "kind": "Headset",
+      "connection": "Dongle"
+    },
+    {
+      "canonicalKey": "steelseries:arctis-nova-pro-wireless",
+      "name": "Arctis Nova Pro Wireless",
+      "pids": ["12E0", "12E5"],
+      "interfaceIndex": 4,
+      "usagePage": "0000",
+      "protocol": "novapro",
+      "kind": "Headset",
+      "connection": "Dongle"
+    },
+    {
+      "canonicalKey": "steelseries:arctis-gamebuds",
+      "name": "Arctis GameBuds",
+      "pids": ["230A"],
+      "interfaceIndex": 3,
+      "usagePage": "FFC0",
+      "protocol": "gamebuds",
+      "kind": "Headset",
+      "connection": "Dongle"
+    },
+    {
+      "canonicalKey": "steelseries:arctis-7-plus",
+      "name": "Arctis 7+ Wireless",
+      "pids": ["220E", "2212", "2216", "2236"],
+      "interfaceIndex": 3,
+      "usagePage": "FFC0",
+      "protocol": "arctis7plus",
+      "kind": "Headset",
+      "connection": "Dongle"
+    },
+    {
+      "canonicalKey": "steelseries:arctis-1-wireless",
+      "name": "Arctis 1 / 7X / 7P Wireless",
+      "pids": ["12B3", "12B6", "12D7", "12D5"],
+      "interfaceIndex": 3,
+      "usagePage": "FF43",
+      "protocol": "arctis1",
+      "kind": "Headset",
+      "connection": "Dongle"
+    },
+    {
+      "canonicalKey": "steelseries:arctis-7-wireless",
+      "name": "Arctis 7 / Pro Wireless",
+      "pids": ["1260", "12AD", "1252", "1280"],
+      "interfaceIndex": 5,
+      "usagePage": "FF43",
+      "protocol": "arctis7",
+      "kind": "Headset",
+      "connection": "Dongle"
+    },
+    {
+      "canonicalKey": "steelseries:aerox-3-wireless",
+      "name": "Aerox 3 Wireless",
+      "pids": ["1838", "1878"],
+      "interfaceIndex": 3,
+      "usagePage": "0000",
+      "protocol": "aerox_dongle",
+      "kind": "Mouse",
+      "connection": "Dongle"
+    },
+    {
+      "canonicalKey": "steelseries:aerox-3-wireless",
+      "name": "Aerox 3 Wireless",
+      "pids": ["183A", "187A"],
+      "interfaceIndex": 3,
+      "usagePage": "0000",
+      "protocol": "aerox_wired",
+      "kind": "Mouse",
+      "connection": "Wired"
+    },
+    {
+      "canonicalKey": "steelseries:aerox-5-wireless",
+      "name": "Aerox 5 Wireless",
+      "pids": ["1852", "185C", "1860"],
+      "interfaceIndex": 3,
+      "usagePage": "0000",
+      "protocol": "aerox_dongle",
+      "kind": "Mouse",
+      "connection": "Dongle"
+    },
+    {
+      "canonicalKey": "steelseries:aerox-5-wireless",
+      "name": "Aerox 5 Wireless",
+      "pids": ["1854", "185E", "1862"],
+      "interfaceIndex": 3,
+      "usagePage": "0000",
+      "protocol": "aerox_wired",
+      "kind": "Mouse",
+      "connection": "Wired"
+    },
+    {
+      "canonicalKey": "steelseries:aerox-9-wireless",
+      "name": "Aerox 9 Wireless",
+      "pids": ["1858", "1874"],
+      "interfaceIndex": 3,
+      "usagePage": "0000",
+      "protocol": "aerox_dongle",
+      "kind": "Mouse",
+      "connection": "Dongle"
+    },
+    {
+      "canonicalKey": "steelseries:aerox-9-wireless",
+      "name": "Aerox 9 Wireless",
+      "pids": ["185A", "1876"],
+      "interfaceIndex": 3,
+      "usagePage": "0000",
+      "protocol": "aerox_wired",
+      "kind": "Mouse",
+      "connection": "Wired"
+    },
+    {
+      "canonicalKey": "steelseries:prime-wireless",
+      "name": "Prime Wireless",
+      "pids": ["1840", "1848"],
+      "interfaceIndex": 3,
+      "usagePage": "0000",
+      "protocol": "aerox_dongle",
+      "kind": "Mouse",
+      "connection": "Dongle"
+    },
+    {
+      "canonicalKey": "steelseries:prime-wireless",
+      "name": "Prime Wireless",
+      "pids": ["1842", "184A"],
+      "interfaceIndex": 3,
+      "usagePage": "0000",
+      "protocol": "aerox_wired",
+      "kind": "Mouse",
+      "connection": "Wired"
+    },
+    {
+      "canonicalKey": "steelseries:rival-3-wireless",
+      "name": "Rival 3 Wireless",
+      "pids": ["1830", "1872"],
+      "interfaceIndex": 3,
+      "usagePage": "0000",
+      "protocol": "rival",
+      "kind": "Mouse",
+      "connection": "Dongle"
+    },
+    {
+      "canonicalKey": "steelseries:rival-650-wireless",
+      "name": "Rival 650 Wireless",
+      "pids": ["1726"],
+      "interfaceIndex": 0,
+      "usagePage": "0000",
+      "protocol": "rival",
+      "kind": "Mouse",
+      "connection": "Dongle"
+    },
+    {
+      "canonicalKey": "steelseries:rival-650-wireless",
+      "name": "Rival 650 Wireless",
+      "pids": ["172B"],
+      "interfaceIndex": 0,
+      "usagePage": "0000",
+      "protocol": "rival",
+      "kind": "Mouse",
+      "connection": "Wired"
+    }
+  ],
+  "logitechReceivers": {
+    "C548": "Bolt",
+    "C52B": "Unifying",
+    "C532": "Unifying",
+    "C539": "Lightspeed",
+    "C53A": "Lightspeed",
+    "C53D": "Lightspeed",
+    "C53F": "Lightspeed",
+    "C541": "Lightspeed",
+    "C545": "Lightspeed",
+    "C547": "Lightspeed",
+    "C54D": "Lightspeed",
+    "C52F": "Nano",
+    "C518": "Nano",
+    "C51A": "Nano",
+    "C51B": "Nano",
+    "C521": "Nano",
+    "C525": "Nano",
+    "C526": "Nano",
+    "C52E": "Nano",
+    "C531": "Nano",
+    "C534": "Nano",
+    "C535": "Nano",
+    "C537": "Nano"
+  },
+  "logitechHeadsets": [
+    { "pid": "0A66", "name": "Logitech G533", "featureIndex": 7, "fnSw": 1, "usagePage": "FF43", "usage": "0202", "curve": "g533" },
+    { "pid": "0AC4", "name": "Logitech G535", "featureIndex": 5, "fnSw": 13, "usagePage": "000C", "usage": "0001", "curve": "g535" },
+    { "pid": "0A5C", "name": "Logitech G633", "featureIndex": 8, "fnSw": 10, "usagePage": "FF43", "usage": "0202", "curve": "g633" },
+    { "pid": "0A89", "name": "Logitech G635", "featureIndex": 8, "fnSw": 10, "usagePage": "FF43", "usage": "0202", "curve": "g633" },
+    { "pid": "0A5B", "name": "Logitech G933", "featureIndex": 8, "fnSw": 10, "usagePage": "FF43", "usage": "0202", "curve": "g633" },
+    { "pid": "0A87", "name": "Logitech G935", "featureIndex": 8, "fnSw": 10, "usagePage": "FF43", "usage": "0202", "curve": "g633" },
+    { "pid": "0AB5", "name": "Logitech G733", "featureIndex": 8, "fnSw": 10, "usagePage": "FF43", "usage": "0202", "curve": "g633" },
+    { "pid": "0AFE", "name": "Logitech G733", "featureIndex": 8, "fnSw": 10, "usagePage": "FF43", "usage": "0202", "curve": "g633" },
+    { "pid": "0B1F", "name": "Logitech G733", "featureIndex": 8, "fnSw": 10, "usagePage": "FF43", "usage": "0202", "curve": "g633" },
+    { "pid": "0AA7", "name": "Logitech G PRO", "featureIndex": 6, "fnSw": 13, "usagePage": "FF43", "usage": "0202", "curve": "gpro" },
+    { "pid": "0AAA", "name": "Logitech G PRO X", "featureIndex": 6, "fnSw": 13, "usagePage": "FF43", "usage": "0202", "curve": "gpro" },
+    { "pid": "0ABA", "name": "Logitech G PRO X", "featureIndex": 6, "fnSw": 13, "usagePage": "FF43", "usage": "0202", "curve": "gpro" },
+    { "pid": "0AFB", "name": "Logitech G PRO X 2", "featureIndex": 6, "fnSw": 13, "usagePage": "FF43", "usage": "0202", "curve": "gpro" },
+    { "pid": "0AFC", "name": "Logitech G PRO X 2", "featureIndex": 6, "fnSw": 13, "usagePage": "FF43", "usage": "0202", "curve": "gpro" }
+  ],
+  "bluetoothAliases": [
+    { "contains": "aerox 3", "canonicalKey": "steelseries:aerox-3-wireless", "displayName": "Aerox 3 Wireless" },
+    { "contains": "aerox 5", "canonicalKey": "steelseries:aerox-5-wireless", "displayName": "Aerox 5 Wireless" },
+    { "contains": "aerox 9", "canonicalKey": "steelseries:aerox-9-wireless", "displayName": "Aerox 9 Wireless" },
+    { "contains": "prime wireless", "canonicalKey": "steelseries:prime-wireless", "displayName": "Prime Wireless" },
+    { "contains": "rival 3", "canonicalKey": "steelseries:rival-3-wireless", "displayName": "Rival 3 Wireless" }
+  ]
+}

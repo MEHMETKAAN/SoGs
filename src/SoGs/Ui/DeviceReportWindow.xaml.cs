@@ -122,11 +122,19 @@ public partial class DeviceReportWindow : Window
         LblStripUser.Text = $"—  {L.T("report.strippedUser")}";
         LblStripNonPeriph.Text = $"—  {L.T("report.strippedNonPeriph")}";
         LblOpenNotepad.Text = L.T("report.openNotepad");
+        LblSimilarIssues.Text = L.T("report.similarRequests");
         LblMethodHeading.Text = L.T("report.methodHeading");
         LblMethodGithub.Text = L.T("report.methodGithub");
         LblMethodGithubDesc.Text = L.T("report.methodGithubDesc");
         LblMethodLocal.Text = L.T("report.methodLocal");
         LblMethodLocalDesc.Text = L.T("report.methodLocalDesc");
+        LblNoGithubFallback.Text = L.T("report.noGithubFallback");
+        LblEmailDesc.Text = L.T("report.emailDesc");
+        BtnOpenGmail.Content = L.T("report.openGmail");
+        BtnOpenOutlook.Content = L.T("report.openOutlook");
+        BtnOpenMailApp.Content = L.T("report.openMailApp");
+        BtnOpenFolderEmail.Content = L.T("report.openFolder");
+        EmailFallbackWrap.Visibility = string.IsNullOrWhiteSpace(AppPaths.ContactEmail) ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void AddManualRow()
@@ -473,6 +481,92 @@ public partial class DeviceReportWindow : Window
         catch (Exception ex)
         {
             Log.Error("DeviceReportWindow.OpenNotepad", ex);
+        }
+    }
+
+    private string ResolvePrimaryDeviceQuery()
+    {
+        string? typed = _manualInputs.Select(x => x.ModelBox.Text.Trim()).FirstOrDefault(s => !string.IsNullOrEmpty(s));
+        if (!string.IsNullOrEmpty(typed)) return typed;
+        var selected = _sniffedHid.FirstOrDefault(h => _selectedUnsupportedIds.Contains(h.HardwareId));
+        return selected is not null && !string.IsNullOrWhiteSpace(selected.ProductName)
+            ? selected.ProductName
+            : (selected?.HardwareId ?? "");
+    }
+
+    private (string Subject, string ShortBody) BuildEmailDraft()
+    {
+        string dev = ResolvePrimaryDeviceQuery();
+        string subject = string.IsNullOrWhiteSpace(dev) ? "[SoG's Device Report]" : $"[SoG's Device Report] {dev}";
+        string excerpt = _savedReportContent ?? "";
+        if (excerpt.Length > 1500) excerpt = excerpt[..1500] + "\n...(truncated - please attach the saved .txt report file)";
+        string body = $"Device: {dev}\n\n{excerpt}";
+        return (subject, body);
+    }
+
+    private void OnSimilarIssuesClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string url = DeviceReportBuilder.BuildSimilarIssuesUrl(ResolvePrimaryDeviceQuery());
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Log.Error("DeviceReportWindow.SimilarIssues", ex);
+        }
+    }
+
+    private void OnToggleEmailFallbackClick(object sender, RoutedEventArgs e)
+    {
+        EmailOptionsCard.Visibility = EmailOptionsCard.Visibility == Visibility.Visible
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
+
+    private void OpenEmailUrl(string url)
+    {
+        if (!string.IsNullOrEmpty(_savedReportContent))
+        {
+            try { Clipboard.SetText(_savedReportContent); } catch { }
+        }
+        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch (Exception ex) { Log.Error("DeviceReportWindow.Email", ex); }
+        DoneStatusText.Text = L.T("report.doneNotice");
+        DoneStatusText.Visibility = Visibility.Visible;
+    }
+
+    private void OnOpenGmailClick(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(AppPaths.ContactEmail)) return;
+        var (sub, body) = BuildEmailDraft();
+        OpenEmailUrl(DeviceReportBuilder.BuildGmailComposeUrl(AppPaths.ContactEmail, sub, body));
+    }
+
+    private void OnOpenOutlookClick(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(AppPaths.ContactEmail)) return;
+        var (sub, body) = BuildEmailDraft();
+        OpenEmailUrl(DeviceReportBuilder.BuildOutlookComposeUrl(AppPaths.ContactEmail, sub, body));
+    }
+
+    private void OnOpenMailAppClick(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(AppPaths.ContactEmail)) return;
+        var (sub, body) = BuildEmailDraft();
+        OpenEmailUrl(DeviceReportBuilder.BuildMailtoUrl(AppPaths.ContactEmail, sub, body));
+    }
+
+    private void OnOpenReportFolderClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            AppPaths.EnsureDir(System.IO.Path.Combine(AppPaths.ReportsDir, "x"));
+            Process.Start(new ProcessStartInfo("explorer.exe", AppPaths.ReportsDir) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Log.Error("DeviceReportWindow.OpenFolder", ex);
         }
     }
 

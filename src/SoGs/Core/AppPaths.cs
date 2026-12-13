@@ -1,13 +1,33 @@
+using System.Reflection;
 using System.Text;
 
 namespace SoGs.Core;
 
 public static class AppPaths
 {
-    public const string AppVersion = "1.1.0";
+    public const string AppVersion = "1.2.0";
     public const string RepoUrl = "https://github.com/MEHMETKAAN/SoGs";
     public const string ReleasesUrl = "https://github.com/MEHMETKAAN/SoGs/releases";
+    public const string IssuesUrl = "https://github.com/MEHMETKAAN/SoGs/issues";
     public const string NewDeviceIssueUrl = "https://github.com/MEHMETKAAN/SoGs/issues/new?template=new-device.yml";
+    public const string LatestReleaseApiUrl = "https://api.github.com/repos/MEHMETKAAN/SoGs/releases/latest";
+    public const string RemoteCatalogUrl = "https://raw.githubusercontent.com/MEHMETKAAN/SoGs/main/devices.json";
+
+    // Optional secondary contact email for users without a GitHub account (empty hides direct email links cleanly).
+    public const string ContactEmail = "sogs.app@gmail.com";
+
+    public static string CurrentEdition { get; } = ResolveEdition();
+
+    private static string ResolveEdition()
+    {
+        var meta = typeof(AppPaths).Assembly
+            .GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(a => string.Equals(a.Key, "SoGsEdition", StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrWhiteSpace(meta?.Value))
+            return meta.Value;
+        // Fallback detection: self-contained single-file apps bundle coreclr/wpfgfx next to extract dir.
+        return File.Exists(Path.Combine(AppContext.BaseDirectory, "coreclr.dll")) ? "Portable" : "Lightweight";
+    }
 
     public static string DataDir { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -16,8 +36,10 @@ public static class AppPaths
     public static string SettingsFile => Path.Combine(DataDir, "settings.json");
     public static string CacheFile => Path.Combine(DataDir, "cache.json");
     public static string HistoryFile => Path.Combine(DataDir, "history.json");
+    public static string CatalogCacheFile => Path.Combine(DataDir, "devices.json");
     public static string LogFile => Path.Combine(DataDir, "sogs.log");
     public static string ReportsDir => Path.Combine(DataDir, "reports");
+    public static string UpdatesDir => Path.Combine(DataDir, "updates");
 
     public static void EnsureDir(string? path = null)
     {

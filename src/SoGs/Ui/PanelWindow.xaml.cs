@@ -13,6 +13,10 @@ public partial class PanelWindow : Window
     private readonly Settings _settings;
     private readonly Func<HistoryStore> _historyProvider;
     private IReadOnlyList<MergedDevice> _devices = Array.Empty<MergedDevice>();
+    private IReadOnlyList<OtherDeviceInfo> _otherDevices = Array.Empty<OtherDeviceInfo>();
+    private UpdateReleaseInfo? _availableUpdate;
+    private bool _updateDismissed;
+    private bool _othersExpanded;
     private DateTime? _lastReadUtc;
     private string? _expandedKey;
     private string? _pendingFocusRenameKey;
@@ -31,6 +35,8 @@ public partial class PanelWindow : Window
     public event Action<string>? DeviceHidden;
     public event Action<string>? PermissionGranted;
     public event Action? PanelShown;
+    public event Action? ReportDeviceRequested;
+    public event Action<UpdateReleaseInfo>? UpdateInstallRequested;
 
     public PanelWindow(Settings settings, Func<HistoryStore> historyProvider)
     {
@@ -67,14 +73,54 @@ public partial class PanelWindow : Window
         RefreshVisuals();
     }
 
-    public void UpdateDevices(IReadOnlyList<MergedDevice> devices, DateTime? lastReadUtc)
+    public void UpdateDevices(
+        IReadOnlyList<MergedDevice> devices,
+        DateTime? lastReadUtc,
+        IReadOnlyList<OtherDeviceInfo>? otherDevices = null)
     {
         _devices = devices;
         _lastReadUtc = lastReadUtc;
+        if (otherDevices is not null) _otherDevices = otherDevices;
         if (Dispatcher.CheckAccess())
             RenderCards();
         else
             Dispatcher.Invoke(RenderCards);
+    }
+
+    public void SetAvailableUpdate(UpdateReleaseInfo? info)
+    {
+        _availableUpdate = info;
+        if (info is not null) _updateDismissed = false;
+        void Apply()
+        {
+            if (_availableUpdate is not null && !_updateDismissed && !_tourMode)
+            {
+                UpdateBannerText.Text = L.F("update.bannerTitle", _availableUpdate.Version);
+                UpdateInstallBtn.Content = L.T("update.installBtn");
+                UpdateInstallBtn.IsEnabled = true;
+                UpdateBanner.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                UpdateBanner.Visibility = Visibility.Collapsed;
+            }
+        }
+        if (Dispatcher.CheckAccess()) Apply();
+        else Dispatcher.Invoke(Apply);
+    }
+
+    public void SetUpdateProgress(string statusText, bool busy)
+    {
+        void Apply()
+        {
+            UpdateBanner.Visibility = Visibility.Visible;
+            UpdateBannerText.Text = statusText;
+            UpdateInstallBtn.IsEnabled = !busy;
+            UpdateInstallBtn.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+            UpdateDismissBtn.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+        }
+        if (Dispatcher.CheckAccess()) Apply();
+        else Dispatcher.Invoke(Apply);
     }
 
     public void SetTourMode(bool active, string? highlightTarget = null)
@@ -281,6 +327,8 @@ public partial class PanelWindow : Window
         {
             _renderedKeys.Clear();
             CardsHost.Children.Add(BuildEmptyState());
+            if (!_tourMode && _otherDevices.Count > 0)
+                CardsHost.Children.Add(BuildOtherDevicesDrawer());
             return;
         }
 
@@ -307,8 +355,130 @@ public partial class PanelWindow : Window
             CardsHost.Children.Add(card);
         }
 
+        if (!_tourMode && _otherDevices.Count > 0)
+            CardsHost.Children.Add(BuildOtherDevicesDrawer());
+
         _renderedKeys = nextKeys;
         _justExpandedKey = null;
+    }
+
+    private UIElement BuildOtherDevicesDrawer()
+    {
+        var wrap = new StackPanel { Margin = new Thickness(0, 4, 0, 2) };
+
+        var toggleRow = new DockPanel();
+        var chevron = new TextBlock
+        {
+            Text = _othersExpanded ? "▴" : "▾",
+            FontSize = 11.5,
+            Foreground = (Brush)FindResource("Text.Tertiary"),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        DockPanel.SetDock(chevron, Dock.Right);
+        toggleRow.Children.Add(chevron);
+
+        toggleRow.Children.Add(new TextBlock
+        {
+            Text = L.F("other.drawerTitle", _otherDevices.Count),
+            FontSize = 12,
+            FontWeight = FontWeights.Medium,
+            Foreground = (Brush)FindResource("Text.Tertiary"),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+
+        var headerBtn = new Border
+        {
+            CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(10, 7, 10, 7),
+            Background = Brushes.Transparent,
+            Cursor = Cursors.Hand,
+            Child = toggleRow,
+        };
+        headerBtn.MouseEnter += (_, _) => headerBtn.Background = (Brush)FindResource("Card.Fill");
+        headerBtn.MouseLeave += (_, _) => headerBtn.Background = Brushes.Transparent;
+        headerBtn.MouseLeftButtonUp += (_, e) =>
+        {
+            _othersExpanded = !_othersExpanded;
+            RenderCards();
+            e.Handled = true;
+        };
+        wrap.Children.Add(headerBtn);
+
+        if (_othersExpanded)
+        {
+            var listStack = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
+            foreach (var other in _otherDevices)
+            {
+                var row = new DockPanel();
+                if (other.Connection != ConnectionKind.Bluetooth)
+                {
+                    var repBtn = new Button
+                    {
+                        Content = L.T("other.reportBtn"),
+                        Style = (Style)FindResource("SmallActionBtn"),
+                        Padding = new Thickness(8, 3, 8, 3),
+                        FontSize = 11,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Margin = new Thickness(6, 0, 0, 0),
+                    };
+                    repBtn.Click += (_, _) =>
+                    {
+                        HideFlyout();
+                        ReportDeviceRequested?.Invoke();
+                    };
+                    DockPanel.SetDock(repBtn, Dock.Right);
+                    row.Children.Add(repBtn);
+                }
+
+                var iconBox = new Border
+                {
+                    Width = 28,
+                    Height = 28,
+                    CornerRadius = new CornerRadius(7),
+                    Margin = new Thickness(0, 0, 9, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Background = (Brush)FindResource("Badge.Fill"),
+                    BorderBrush = (Brush)FindResource("Badge.Stroke"),
+                    BorderThickness = new Thickness(1),
+                    Child = DeviceIcons.CreateDeviceIcon(other.Kind, 14, (Brush)FindResource("Text.Tertiary")),
+                };
+                DockPanel.SetDock(iconBox, Dock.Left);
+                row.Children.Add(iconBox);
+
+                var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                info.Children.Add(new TextBlock
+                {
+                    Text = other.DisplayName,
+                    FontSize = 12.5,
+                    FontWeight = FontWeights.Medium,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    Foreground = (Brush)FindResource("Text.Secondary"),
+                });
+                info.Children.Add(new TextBlock
+                {
+                    Text = $"{L.ConnectionLabel(other.Connection)} · {L.T(other.ReasonKey)}",
+                    FontSize = 11,
+                    TextWrapping = TextWrapping.Wrap,
+                    Foreground = (Brush)FindResource("Text.Tertiary"),
+                });
+                row.Children.Add(info);
+
+                listStack.Children.Add(new Border
+                {
+                    CornerRadius = new CornerRadius(10),
+                    Padding = new Thickness(10, 8, 10, 8),
+                    Margin = new Thickness(0, 0, 0, 6),
+                    Background = (Brush)FindResource("Card.Fill"),
+                    BorderBrush = (Brush)FindResource("Card.Stroke"),
+                    BorderThickness = new Thickness(1),
+                    Opacity = 0.80,
+                    Child = row,
+                });
+            }
+            wrap.Children.Add(listStack);
+        }
+
+        return wrap;
     }
 
     private static void AnimateEntrance(FrameworkElement element, double offsetY, int durationMs)
@@ -700,6 +870,8 @@ public partial class PanelWindow : Window
         bool usePill = string.Equals(_settings.BadgeStyle, "pill", StringComparison.OrdinalIgnoreCase);
         string connText = L.ConnectionLabel(d.Reading.Connection);
         string? statusText = GetMeaningfulStatus(d, now);
+        bool isChargingActive = !d.IsStaleCache && d.Reading.IsCharging && !d.Reading.IsFull;
+        bool showLiveBadge = ShouldShowLiveBadge(d) && string.IsNullOrEmpty(statusText);
         string? etaText = eta is not null ? L.FormatEta(eta) : null;
 
         var wrap = new WrapPanel { Margin = new Thickness(0, 4, 0, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -707,12 +879,25 @@ public partial class PanelWindow : Window
         if (usePill)
         {
             wrap.Children.Add(BuildPill(connText, DeviceIcons.CreateConnectionIcon(d.Reading.Connection, 10, (Brush)FindResource("Text.Secondary")),
-                d.Reading.IsCharging ? ColorMath.WithAlpha(barColor, 90) : (Color?)null));
+                isChargingActive ? ColorMath.WithAlpha(barColor, 90) : (Color?)null));
 
             if (!string.IsNullOrEmpty(statusText))
             {
-                var dot = new Ellipse { Width = 6, Height = 6, Fill = new SolidColorBrush(barColor), Margin = new Thickness(0, 0, 5, 0) };
-                wrap.Children.Add(BuildPill(statusText, dot, ColorMath.WithAlpha(barColor, 95)));
+                UIElement statusIcon = isChargingActive
+                    ? DeviceIcons.CreateChargingBoltIcon(10, new SolidColorBrush(barColor))
+                    : new Ellipse { Width = 6, Height = 6, Fill = new SolidColorBrush(barColor), Margin = new Thickness(0, 0, 5, 0) };
+                wrap.Children.Add(BuildPill(statusText, statusIcon, ColorMath.WithAlpha(barColor, 95)));
+            }
+            else if (showLiveBadge)
+            {
+                var liveDot = new Ellipse
+                {
+                    Width = 6,
+                    Height = 6,
+                    Fill = new SolidColorBrush(ThemeEngine.AccentColor),
+                    Margin = new Thickness(0, 0, 5, 0),
+                };
+                wrap.Children.Add(BuildPill(L.T("status.live"), liveDot, ColorMath.WithAlpha(ThemeEngine.AccentColor, 80)));
             }
 
             if (!string.IsNullOrEmpty(etaText))
@@ -730,7 +915,10 @@ public partial class PanelWindow : Window
         else
         {
             var parts = new List<string> { connText };
-            if (!string.IsNullOrEmpty(statusText)) parts.Add(statusText);
+            if (!string.IsNullOrEmpty(statusText))
+                parts.Add(isChargingActive ? $"⚡ {statusText}" : statusText);
+            else if (showLiveBadge)
+                parts.Add(L.T("status.live"));
             if (!string.IsNullOrEmpty(etaText)) parts.Add(etaText);
             wrap.Children.Add(new TextBlock
             {
@@ -772,6 +960,9 @@ public partial class PanelWindow : Window
             Child = row,
         };
     }
+
+    internal static bool ShouldShowLiveBadge(MergedDevice d) =>
+        d.IsConnected && !d.IsStaleCache && d.IsLive;
 
     internal static bool ShouldShowBatteryBar(MergedDevice d) =>
         !d.IsStaleCache && d.Reading.HasLevel;
@@ -1000,5 +1191,17 @@ public partial class PanelWindow : Window
         if (_tourMode) return;
         HideFlyout();
         SettingsRequested?.Invoke();
+    }
+
+    private void OnUpdateInstallClick(object sender, RoutedEventArgs e)
+    {
+        if (_availableUpdate is not null)
+            UpdateInstallRequested?.Invoke(_availableUpdate);
+    }
+
+    private void OnUpdateDismissClick(object sender, RoutedEventArgs e)
+    {
+        _updateDismissed = true;
+        UpdateBanner.Visibility = Visibility.Collapsed;
     }
 }

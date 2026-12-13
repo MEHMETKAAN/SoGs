@@ -23,6 +23,7 @@ public enum DeviceKind
     Mouse = 2,
     Controller = 3,
     Keyboard = 4,
+    Phone = 5,
 }
 
 public enum ReadingKind
@@ -110,7 +111,8 @@ public sealed record DeviceReading(
     DeviceKind Kind,
     BatteryReading Reading,
     bool IsConnected,
-    int TransportPriority = 0);
+    int TransportPriority = 0,
+    bool IsLive = false);
 
 public sealed record MergedDevice(
     string CanonicalKey,
@@ -124,7 +126,8 @@ public sealed record MergedDevice(
     bool IsPinned,
     int? CustomLowThreshold,
     DateTime LastSeenUtc,
-    string? SecondaryNote = null)
+    string? SecondaryNote = null,
+    bool IsLive = false)
 {
     public int EffectiveLowThreshold(int globalThreshold) => CustomLowThreshold ?? globalThreshold;
     public bool NeedsPermission => Reading.Kind == ReadingKind.NeedsPermission;
@@ -138,3 +141,14 @@ public sealed record MergedDevice(
         }
     }
 }
+
+/// <summary>
+/// Connected wireless/USB device that currently reports no battery telemetry (shown in collapsed "Other devices" drawer).
+/// </summary>
+public sealed record OtherDeviceInfo(
+    string Key,
+    string DisplayName,
+    string HardwareId,
+    DeviceKind Kind,
+    ConnectionKind Connection,
+    string ReasonKey);

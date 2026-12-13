@@ -289,6 +289,16 @@
                                         <CheckBox x:Name="ChkAutostart" DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Click="OnAutostartToggled" />
                                         <TextBlock x:Name="LblStartup" Text="Windows açılışında otomatik başlat" VerticalAlignment="Center" Foreground="{DynamicResource Text.Secondary}" />
                                     </DockPanel>
+
+                                    <Border Height="1" Background="{DynamicResource Divider}" Margin="0,12,0,12" />
+
+                                    <DockPanel>
+                                        <CheckBox x:Name="ChkAutoUpdates" DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Click="OnGeneralOptionChanged" />
+                                        <StackPanel Margin="0,0,12,0">
+                                            <TextBlock x:Name="LblAutoUpdates" Text="Otomatik güncelleme ve cihaz listesi" Foreground="{DynamicResource Text.Secondary}" />
+                                            <TextBlock x:Name="LblAutoUpdatesDesc" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </DockPanel>
                                 </StackPanel>
                             </Border>
 
@@ -575,17 +585,26 @@
                                         </UniformGrid>
                                     </Border>
 
-                                    <DockPanel x:Name="GlassBlurRow" Margin="0,0,0,10">
-                                        <CheckBox x:Name="ChkGlassBlur" DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Click="OnAppearanceOptionChanged" />
-                                        <TextBlock x:Name="LblBlur" Text="Arka plan bulanıklığı" VerticalAlignment="Center" Foreground="{DynamicResource Text.Secondary}" />
-                                    </DockPanel>
+                                    <StackPanel x:Name="GlassBlurRow" Margin="0,0,0,10">
+                                        <DockPanel>
+                                            <CheckBox x:Name="ChkGlassBlur" DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Click="OnAppearanceOptionChanged" />
+                                            <TextBlock x:Name="LblBlur" Text="Arka plan bulanıklığı" VerticalAlignment="Center" Foreground="{DynamicResource Text.Secondary}" />
+                                        </DockPanel>
+                                        <StackPanel x:Name="GlassBlurNotice" Visibility="Collapsed" Margin="0,5,0,0">
+                                            <TextBlock x:Name="LblBlurDisabledHint" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" TextWrapping="Wrap" />
+                                            <Button HorizontalAlignment="Left" Margin="0,3,0,0" Cursor="Hand" Focusable="False"
+                                                    Background="Transparent" BorderThickness="0" Padding="0" Click="OnOpenWinColorsClick">
+                                                <TextBlock x:Name="LblOpenWinColors" FontSize="11.5" FontWeight="Medium" Foreground="{DynamicResource Accent.Text}" />
+                                            </Button>
+                                        </StackPanel>
+                                    </StackPanel>
 
                                     <StackPanel x:Name="GlassOpacityRow" Margin="0,0,0,14">
                                         <DockPanel Margin="0,0,0,4">
                                             <TextBlock x:Name="LblOpacity" Text="Cam opaklığı" FontSize="12" Foreground="{DynamicResource Text.Secondary}" />
-                                            <TextBlock x:Name="OpacityPctText" Text="%32" DockPanel.Dock="Right" HorizontalAlignment="Right" FontSize="12" Foreground="{DynamicResource Text.Tertiary}" />
+                                            <TextBlock x:Name="OpacityPctText" Text="%62" DockPanel.Dock="Right" HorizontalAlignment="Right" FontSize="12" Foreground="{DynamicResource Text.Tertiary}" />
                                         </DockPanel>
-                                        <Slider x:Name="OpacitySlider" Minimum="20" Maximum="95" Value="32" ValueChanged="OnOpacityChanged" />
+                                        <Slider x:Name="OpacitySlider" Minimum="20" Maximum="95" Value="62" ValueChanged="OnOpacityChanged" />
                                     </StackPanel>
 
                                     <Border Height="1" Background="{DynamicResource Divider}" Margin="0,2,0,12" />
@@ -639,8 +658,9 @@
                                         <ContentPresenter x:Name="AboutLogoSlot" Width="26" Height="26" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock x:Name="LblAboutAppVer" Text="SoG's 1.1.0" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
+                                        <TextBlock x:Name="LblAboutAppVer" Text="SoG's 1.2.0" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
                                         <TextBlock x:Name="LblAboutSubtitle" FontSize="12" Foreground="{DynamicResource Text.Tertiary}" Margin="0,2,0,0" />
+                                        <TextBlock x:Name="LblAboutCatalog" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" Margin="0,2,0,0" />
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
@@ -652,6 +672,16 @@
                                         <DockPanel>
                                             <TextBlock DockPanel.Dock="Right" Text="↗" FontSize="13" Foreground="{DynamicResource Text.Tertiary}" VerticalAlignment="Center" />
                                             <TextBlock x:Name="LblAboutGithub" Text="Kodu GitHub'da görüntüle" FontWeight="Medium" Foreground="{DynamicResource Text.Primary}" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                    </Button>
+
+                                    <Button x:Name="CheckUpdatesNowBtn" Style="{StaticResource ActionRowBtn}" Click="OnCheckUpdatesNowClick">
+                                        <DockPanel>
+                                            <TextBlock x:Name="LblUpdateActionGlyph" DockPanel.Dock="Right" Text="↻" FontSize="14" Foreground="{DynamicResource Accent.Text}" VerticalAlignment="Center" />
+                                            <StackPanel Margin="0,0,10,0">
+                                                <TextBlock x:Name="LblAboutCheckUpdates" Text="Güncellemeleri şimdi denetle" FontWeight="Medium" Foreground="{DynamicResource Text.Primary}" />
+                                                <TextBlock x:Name="LblAboutUpdateStatus" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" Margin="0,1,0,0" TextWrapping="Wrap" />
+                                            </StackPanel>
                                         </DockPanel>
                                     </Button>
 
