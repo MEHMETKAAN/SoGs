@@ -1,124 +1,175 @@
 <p align="center">
-  <img src="docs/images/banner.jpg" alt="SoG's — Windows Peripheral Battery Monitor" width="100%">
+  <img src="docs/images/banner.jpg" alt="SoG's" width="100%">
 </p>
 
-<h1 align="center">⚡ SoG's</h1>
+<h1 align="center">SoG's</h1>
 
 <p align="center">
-  <strong>Lightweight, open-source, zero-dependency, zero-telemetry wireless peripheral battery monitor for Windows 10 &amp; 11.</strong>
+  Check the battery of your headset, mouse, controller, and Bluetooth devices right from the Windows 10 &amp; 11 system tray.
 </p>
 
 <p align="center">
-  <a href="README.md">Türkçe</a> · <a href="README.en.md"><strong>English</strong></a>
+  <a href="README.md">Türkçe</a> &nbsp;·&nbsp; <a href="README.en.md"><strong>English</strong></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/MEHMETKAAN/SoGs/releases/latest"><img src="https://img.shields.io/github/v/release/MEHMETKAAN/SoGs?style=for-the-badge&label=Release&color=F5BE41&labelColor=161311" alt="Latest Release"></a>
   <a href="https://github.com/MEHMETKAAN/SoGs/releases"><img src="https://img.shields.io/github/downloads/MEHMETKAAN/SoGs/total?style=for-the-badge&label=Downloads&color=38BDF8&labelColor=161311" alt="Total Downloads"></a>
   <a href="https://github.com/MEHMETKAAN/SoGs/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/MEHMETKAAN/SoGs/ci.yml?branch=main&style=for-the-badge&label=CI&labelColor=161311" alt="CI Status"></a>
-  <img src="https://img.shields.io/badge/Dependencies-0%20NuGet-FB923C?style=for-the-badge&labelColor=161311" alt="0 NuGet">
-  <img src="https://img.shields.io/badge/Telemetry-None-34D399?style=for-the-badge&labelColor=161311" alt="Zero Telemetry">
+  <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=for-the-badge&labelColor=161311" alt="Windows 10/11">
+  <img src="https://img.shields.io/badge/NuGet-0%20Packages-34D399?style=for-the-badge&labelColor=161311" alt="0 NuGet">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-94A3B8?style=for-the-badge&labelColor=161311" alt="MIT License"></a>
 </p>
 
 <p align="center">
-  <a href="#download">Download</a> ·
-  <a href="#features">Features</a> ·
-  <a href="#supported-devices">Supported Devices</a> ·
-  <a href="#privacy">Privacy &amp; Network</a> ·
-  <a href="#add-device">Add a Device</a> ·
+  <a href="#download"><strong>Download</strong></a> &nbsp;·&nbsp;
+  <a href="#features">Features</a> &nbsp;·&nbsp;
+  <a href="#appearance">Appearance</a> &nbsp;·&nbsp;
+  <a href="#devices">Devices</a> &nbsp;·&nbsp;
+  <a href="#privacy">Privacy</a> &nbsp;·&nbsp;
   <a href="#build">Developers</a>
 </p>
 
----
+<br>
+
+<p align="center">
+  <img src="docs/images/en/showcase-hero.png" alt="SoG's main flyout panel, floating edge widget, and low battery notification" width="100%">
+</p>
+
+<p align="center">
+  <em>Skip installing heavy vendor suites just to check battery levels.<br>SoG's stays quiet in your system tray and opens on click or with <code>Ctrl + Alt + B</code>.</em>
+</p>
+
+<br>
 
 <a id="download"></a>
-## ⬇️ Download
+## Download
 
-Download the latest build from **[Releases](https://github.com/MEHMETKAAN/SoGs/releases/latest)** or directly below:
+Grab the latest build from [Releases](https://github.com/MEHMETKAAN/SoGs/releases/latest) or directly below.
 
 | Edition | Size | Requirement | Best For | Download |
 | :--- | :---: | :--- | :--- | :---: |
-| **Portable** *(Recommended)* | ~64 MB | None (self-contained) | Most users — extract and run low-RAM `SoGs.exe` directly | [**Download (.zip)**](https://github.com/MEHMETKAAN/SoGs/releases/latest/download/SoGs-v1.2.0-Portable.zip) |
-| **Lightweight** | ~25 MB | [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0) | Smallest single-file binary if .NET 8 is already installed | [**Download (.exe)**](https://github.com/MEHMETKAAN/SoGs/releases/latest/download/SoGs-v1.2.0-Lightweight.exe) |
+| **Portable** *(Recommended)* | ~64 MB | None | Extract and run `SoGs.exe` directly. No installer or runtime needed. | [**Download (.zip)**](https://github.com/MEHMETKAAN/SoGs/releases/latest/download/SoGs-v1.2.0-Portable.zip) |
+| **Lightweight** | ~25 MB | [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0) | Smallest single executable if .NET 8 is already installed. | [**Download (.exe)**](https://github.com/MEHMETKAAN/SoGs/releases/latest/download/SoGs-v1.2.0-Lightweight.exe) |
+
+> [!NOTE]
+> **Windows SmartScreen notice:** SoG's is not code-signed yet *(a SignPath Foundation open-source code signing application is planned)*. If Windows shows *"Windows protected your PC"*, click **More info > Run anyway**. Every release is built from public source via GitHub Actions and ships with `SHA256SUMS` hashes.
+
+<br>
+
+<a id="features"></a>
+## Why SoG's?
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>One card per device</strong><br>
+      Switching a mouse or headset between USB cable, 2.4 GHz dongle, and Bluetooth never creates duplicate cards. Custom names, pins, and battery history stay intact.
+    </td>
+    <td width="50%" valign="top">
+      <strong>DualSense Bluetooth without Steam</strong><br>
+      Reads PS5 DualSense and DualSense Edge battery via read-only HID reports even when Steam is closed, with separate cards for multiple controllers.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Stays out of fullscreen games</strong><br>
+      Pin an optional slim widget to the left or right edge of your screen. It hides automatically the moment a fullscreen game launches.
+    </td>
+    <td width="50%" valign="top">
+      <strong>Silent catalog &amp; verified updates</strong><br>
+      Newly added devices sync quietly from <code>devices.json</code> without downloading a new binary. App updates are verified against <code>SHA256SUMS</code> before replacing the executable.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Lean native footprint</strong><br>
+      Zero third-party NuGet packages. Built strictly on .NET 8 and native Windows APIs, using around 106 MB of RAM on the self-contained build.
+    </td>
+    <td width="50%" valign="top">
+      <strong>Clean offline &amp; hidden devices</strong><br>
+      Offline devices never show stale cached percentages. Devices you hide (such as phones or speakers) are completely frozen and never polled in the background.
+    </td>
+  </tr>
+</table>
+
+<br>
+
+<a id="appearance"></a>
+## Appearance and customization
+
+Choose from 8 built-in themes, follow your Windows accent color, pick any shade on the color wheel, switch between 3 logos, and pick Glass, Windows Mica, or Solid surfaces.
+
+<p align="center">
+  <img src="docs/images/en/showcase-themes.png" alt="SoG's 8 themes, 3 logos, and custom HSV color wheel" width="100%">
+</p>
+
+<br>
+
+## 24-hour battery history and smart tracking
+
+Click any card to inspect its 24-hour battery curve, hover over points to read exact timestamps, view remaining-time estimates, rename the device, or set a per-device low battery alert.
+
+<p align="center">
+  <img src="docs/images/en/showcase-details.png" alt="SoG's 24-hour interactive battery graph, single-card transport merging, and silent catalog sync" width="100%">
+</p>
+
+<br>
+
+<a id="devices"></a>
+## Supported devices
+
+| Brand / Family | Transports | Notes |
+| :--- | :--- | :--- |
+| **SteelSeries Wireless** | 2.4 GHz Dongle, USB Cable, Bluetooth LE | Arctis Nova, Arctis, GameBuds, Aerox, Prime, and Rival lineups. Resilient alongside SteelSeries GG traffic. |
+| **Logitech (HID++ 2.0)** | Bolt, Unifying, Lightspeed, Nano, G Headsets | Mice and keyboards are discovered dynamically via HID++ 2.0 without hardcoded model PIDs. |
+| **Sony DualSense & Edge** | Bluetooth, USB Cable | Works without Steam; multi-controller support (10% hardware step). |
+| **Standard USB-IF HID Battery** | USB / Wireless HID (`0x0006` / `0x0085`) | Auto-detects standard HID battery devices without hardcoded VID/PID entries. |
+| **Generic Bluetooth** | Classic BT, Bluetooth LE | Any headset, mouse, keyboard, or phone reporting Windows Bluetooth battery (with `live` badge). |
+| **Xbox Controllers** | Xbox Wireless, Bluetooth, USB Cable | Smart XInput and Bluetooth deduplication. |
 
 <details>
-<summary><strong>Windows SmartScreen notice</strong></summary>
+<summary><strong>View all cataloged SteelSeries and Logitech models</strong></summary>
 
-SoG's is an independent open-source project and is not yet code-signed *(SignPath Foundation open-source code signing application is planned)*. If Windows displays *"Windows protected your PC"*, click **More info → Run anyway**. Every release is built reproducibly from public source via GitHub Actions and ships with `SHA256SUMS` verification hashes.
+- **SteelSeries Headsets:** Arctis Nova 3 Wireless, Arctis Nova 5 Wireless, Arctis Nova 7 Wireless (all variants), Arctis Nova Pro Wireless, Arctis GameBuds, Arctis 7+, Arctis 1 Wireless, Arctis 7 Wireless.
+- **SteelSeries Mice:** Aerox 3 Wireless, Aerox 5 Wireless, Aerox 9 Wireless, Prime Wireless, Prime Mini Wireless, Rival 3 Wireless, Rival 650 Wireless.
+- **Logitech Receivers (HID++ 2.0):** Mice and keyboards paired to Bolt, Unifying, Lightspeed, or Nano receivers (MX Master, MX Anywhere, MX Keys, G Pro X Superlight, G502 X, G915, and more).
+- **Logitech Wireless Headsets:** G733, G535, G533, G933, G935, G435, Pro X Wireless, Pro X 2 Lightspeed.
+
+See [devices.json](devices.json) for the full, up-to-date device catalog.
 
 </details>
 
----
+<br>
 
-## 🖼️ Interface
+## Adding a new device
 
-<p align="center">
-  <img src="docs/images/panel-preview.png" alt="SoG's Panel Preview" width="520">
-</p>
+If you have a proprietary 2.4 GHz wireless device that does not appear yet:
 
-> Left-click the system tray icon or press **`Ctrl + Alt + B`** *(customizable in Settings)* from any window to toggle the panel.
+1. Open **Settings > General > Advanced > Report a device**. The wizard runs a 30-second read-only passive scan and automatically strips serial numbers, Bluetooth MAC addresses, PC name, and Windows username.
+2. Open a [New Device Request](https://github.com/MEHMETKAAN/SoGs/issues/new?template=new-device.yml) and paste the report *(or use the optional email fallback inside the wizard if you do not have a GitHub account)*.
+3. Our automated Device Report Bot analyzes the report and opens a tested Pull Request for `devices.json` when a known vendor protocol matches. Once merged, every installation picks up the new device silently.
 
----
-
-<a id="features"></a>
-## ✨ Features
-
-- **Single-Card Transport Merging:** Switching between USB Cable, 2.4 GHz Dongle, and Bluetooth keeps one unified card with your custom name, pin, and alert threshold intact.
-- **Data-Driven Multi-Brand Catalog ([`devices.json`](devices.json)):** Supports the full **SteelSeries wireless family** (*Aerox 3/5/9, Arctis Nova 3/5/7/Pro, GameBuds, Prime, Rival*) and dynamic **Logitech HID++ 2.0** (*Bolt, Unifying, Lightspeed, Nano* + *Logitech G headsets*) alongside DualSense, USB-IF HID Battery, Bluetooth, and Xbox.
-- **Silent Catalog Sync & SHA-256 GitHub Updater:** New models added to `devices.json` sync silently without re-downloading `.exe`. App updates come strictly from `github.com/MEHMETKAAN/SoGs` with mandatory `SHA256SUMS` verification *(disable with one switch in Settings for 100% offline mode)*.
-- **DualSense Bluetooth Without Steam:** Reads DualSense and DualSense Edge battery via read-only HID reports even when Steam is closed, supporting multiple controllers simultaneously.
-- **Live Bluetooth Badge, Phone Icon & Other Devices Drawer:** Shows a `live` badge strictly on OS-pushed connected Bluetooth devices, a dedicated phone icon, `⚡ Charging` below 100% (`Full` at 100%), and a collapsed `Other connected devices` drawer for wireless devices that do not report battery data.
-- **24-Hour Interactive Battery Chart & ETA:** Click any card for a hoverable 24-hour battery chart and transport-aware remaining time estimates.
-- **Customizable Fluent UI:** 8 built-in themes (*Olympus Gold* default), *Windows Accent*, custom HSV color wheel, 3 logos, Glass / Mica / Solid surfaces, dark Fluent tray menu, and an optional fullscreen-aware edge widget.
-- **Zero Third-Party Packages:** `0` NuGet dependencies — built purely on .NET 8 and native Windows APIs (`hid.dll`, `setupapi.dll`, `user32.dll`, `dwmapi.dll`, `xinput1_4.dll`).
-
----
-
-<a id="supported-devices"></a>
-## 🎧 Supported Devices
-
-| Family | Supported Models & Transports | Notes |
-| :--- | :--- | :--- |
-| **SteelSeries Wireless** | **Arctis Nova 3 / 5 / 7 / Pro, GameBuds, Arctis 1 / 7 / 7+**, **Aerox 3 / 5 / 9 Wireless**, **Prime**, **Rival 3 / 650** *(2.4 GHz Dongle, USB, BLE)* | Seamless dongle ↔ wired ↔ BT merge; resilient alongside SteelSeries GG |
-| **Logitech Wireless (HID++ 2.0)** | **Bolt, Unifying, Lightspeed & Nano** receivers (*MX Master, G Pro X Superlight, MX Keys, G915, etc.*) + **Logitech G733 / G535 / G533 / G Pro X** headsets | Zero hardcoded mouse/keyboard PIDs via dynamic HID++ 2.0 feature discovery |
-| **Sony DualSense & DualSense Edge** | Bluetooth & USB Cable | Works without Steam; multi-controller support *(4-bit hardware, 10% step)* |
-| **Standard USB-IF HID Battery** | USB / Wireless HID (`0x0006` / `0x0085`) | Read-only auto-discovery with zero hardcoded VID/PID |
-| **Generic Bluetooth Battery** | Classic BT & BLE | Reads Windows PnP battery property (`live` badge + phone icon) |
-| **Xbox Controllers** | Xbox Wireless, Bluetooth, USB | Smart XInput ↔ Bluetooth deduplication |
-
----
+<br>
 
 <a id="privacy"></a>
-## 🔒 Privacy, Security & Network Transparency
+## Privacy and network access
 
-SoG's collects **zero telemetry, zero analytics, and zero personal data**.
-
-When **Automatic updates & device catalog** is enabled in Settings, SoG's connects **strictly over HTTPS** to only two endpoints belonging to this repository:
+SoG's collects no telemetry, analytics, or personal data, and never contacts third-party servers. When **Settings > General > Updates** is enabled, it connects over HTTPS to only two URLs belonging to this repository:
 
 | Endpoint | Purpose | Data Sent |
 | :--- | :--- | :--- |
-| `https://api.github.com/repos/MEHMETKAAN/SoGs/releases/latest` *(and GitHub Release assets)* | Version check & `SHA256SUMS`-verified self-update | Standard `User-Agent: SoGs/<version>` only |
-| `https://raw.githubusercontent.com/MEHMETKAAN/SoGs/main/devices.json` | Silent device catalog updates *(strict protocol allowlist; never executes code)* | None |
+| `api.github.com/repos/MEHMETKAAN/SoGs/releases/latest` | Check for new releases and download `SHA256SUMS`-verified updates | App version header only (`SoGs/1.2.0`) |
+| `raw.githubusercontent.com/MEHMETKAAN/SoGs/main/devices.json` | Silently sync newly added devices | None |
 
-- **1-Click 100% Offline Mode:** Toggle off automatic updates in Settings and SoG's makes zero network requests.
-- **Hardware Safety:** System mouse and keyboard HID collections (`0x0001/0x0002`, `0x0001/0x0006`, `0x0001/0x0007`) are never opened; active vendor queries require one-time user consent.
-- See **[SECURITY.md](SECURITY.md)** for full details and vulnerability reporting.
+- **100% offline mode:** Turn off automatic updates in Settings and SoG's makes zero network requests.
+- **Hardware safety:** System keyboard and mouse HID collections (`0x0001/0x0002`, `0x0001/0x0006`, `0x0001/0x0007`) are never opened. Active vendor USB queries require explicit one-time user consent.
+- See [SECURITY.md](SECURITY.md) for full details and private vulnerability reporting.
 
----
-
-<a id="add-device"></a>
-## ➕ Requesting New Devices & Automated Catalog
-
-If you own a wireless 2.4 GHz peripheral not yet listed:
-1. Open **Settings → General → Advanced → Report a device** *(30-second read-only passive listener that automatically strips serial numbers, Bluetooth MACs, PC name, and Windows username)*.
-2. Submit a **[New Device Request](https://github.com/MEHMETKAAN/SoGs/issues/new?template=new-device.yml)** on GitHub *(or use the subtle email fallback inside the wizard if you do not have a GitHub account)*.
-3. Our automated **Device Report Bot** inspects the sanitized report and opens a tested `devices.json` Pull Request for supported protocol families — once merged, every SoG's installation picks up the new device silently without needing a new `.exe`.
-
----
+<br>
 
 <a id="build"></a>
-## 🛠️ Build From Source
+## Build from source
 
 Requires **.NET 8 SDK (Windows x64)**:
 
@@ -126,22 +177,22 @@ Requires **.NET 8 SDK (Windows x64)**:
 # Build
 dotnet build SoGs.sln -c Release
 
-# Run all unit tests (74 tests, 0 external packages)
+# Run all 74 unit tests (0 external packages)
 dotnet run --project tests\SoGs.Tests\SoGs.Tests.csproj -c Release
 
 # Publish Portable.zip, Lightweight.exe, and SHA256SUMS
 powershell -ExecutionPolicy Bypass -File tools\publish.ps1
 ```
 
-See **[CONTRIBUTING.md](CONTRIBUTING.md)** for contribution guidelines.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
 
----
+<br>
 
 <p align="center">
-  <a href="CHANGELOG.md">Changelog</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a> ·
-  <a href="SECURITY.md">Security</a> ·
-  <a href="THIRD-PARTY-NOTICES.md">Third-Party Notices</a> ·
-  <a href="https://github.com/MEHMETKAAN/SoGs/issues">Report Issue / Request Device</a> ·
+  <a href="CHANGELOG.md">Changelog</a> &nbsp;·&nbsp;
+  <a href="CONTRIBUTING.md">Contributing</a> &nbsp;·&nbsp;
+  <a href="SECURITY.md">Security</a> &nbsp;·&nbsp;
+  <a href="THIRD-PARTY-NOTICES.md">Third-Party Notices</a> &nbsp;·&nbsp;
+  <a href="https://github.com/MEHMETKAAN/SoGs/issues">Report Issue / Request Device</a> &nbsp;·&nbsp;
   <a href="LICENSE">MIT License</a>
 </p>
