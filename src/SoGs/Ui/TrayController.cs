@@ -44,7 +44,7 @@ public sealed class TrayController : IDisposable
             Font = _menuFont,
             ShowImageMargin = true,
             ShowCheckMargin = false,
-            Padding = new Padding(4, 5, 4, 5),
+            Padding = new Padding(5, 8, 5, 8),
         };
         _menu.HandleCreated += (_, _) => NativeWindow.ApplyDwmMenuChrome(_menu.Handle, ThemeEngine.IsDark);
         _menu.Opening += (_, _) => ApplyMenuTheme();
@@ -56,7 +56,8 @@ public sealed class TrayController : IDisposable
             if (_availableUpdate is not null)
                 UpdateInstallRequested?.Invoke(_availableUpdate);
         };
-        _sepUpdate = new ToolStripSeparator { Visible = false };
+        _sepUpdate = CreateSeparator();
+        _sepUpdate.Visible = false;
 
         _miOpen = CreateMenuItem();
         _miOpen.Click += (_, _) => TogglePanelRequested?.Invoke();
@@ -90,12 +91,12 @@ public sealed class TrayController : IDisposable
         _menu.Items.Add(_sepUpdate);
         _menu.Items.Add(_miOpen);
         _menu.Items.Add(_miRefresh);
-        _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add(CreateSeparator());
         _menu.Items.Add(_miWidget);
         _menu.Items.Add(_miDnd);
         _menu.Items.Add(_miSettings);
         _menu.Items.Add(_miAutostart);
-        _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add(CreateSeparator());
         _menu.Items.Add(_miExit);
 
         _tray = new NotifyIcon
@@ -120,7 +121,13 @@ public sealed class TrayController : IDisposable
     private ToolStripMenuItem CreateMenuItem(bool checkOnClick = false) => new()
     {
         CheckOnClick = checkOnClick,
-        Padding = new Padding(4, 5, 14, 5),
+        Padding = new Padding(4, 6, 16, 6),
+        Margin = new Padding(0, 1, 0, 1),
+    };
+
+    private static ToolStripSeparator CreateSeparator() => new()
+    {
+        Margin = new Padding(0, 4, 0, 4),
     };
 
     public void ApplyMenuTheme()
@@ -296,6 +303,8 @@ public sealed class TrayController : IDisposable
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
             e.TextColor = _dark ? Color.FromArgb(244, 244, 247) : Color.FromArgb(24, 24, 28);
+            e.TextRectangle = new Rectangle(e.TextRectangle.X, 0, e.TextRectangle.Width, e.Item.Height);
+            e.TextFormat = (e.TextFormat & ~(TextFormatFlags.Top | TextFormatFlags.Bottom)) | TextFormatFlags.VerticalCenter;
             base.OnRenderItemText(e);
         }
 
