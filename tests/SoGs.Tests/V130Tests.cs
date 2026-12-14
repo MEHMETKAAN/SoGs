@@ -365,4 +365,48 @@ public static class V130Tests
         settings.ValidateAndClamp();
         Assert.Equal(10, settings.NotifySoundVolume);
     }
+
+    [Fact]
+    public static void Catalogs_AllSevenCommunityLanguagesAndLocalizedThemes_PassStrictParityChecks()
+    {
+        string[] expectedLangs = { "tr", "en", "de", "es", "fr", "pt", "ru" };
+        Assert.True(L.Bundled.CatalogVersion >= 2, $"Expected locales.json catalogVersion >= 2, got {L.Bundled.CatalogVersion}.");
+        Assert.Equal(expectedLangs.Length, L.Bundled.Languages.Count);
+
+        var enStrings = L.Bundled.LanguagesByCode["en"].Strings;
+        Assert.True(enStrings.Count >= 300, $"Expected >= 300 locale keys, got {enStrings.Count}.");
+
+        foreach (string code in expectedLangs)
+        {
+            Assert.True(L.Bundled.HasLanguage(code), $"Missing bundled language '{code}'.");
+            var strings = L.Bundled.LanguagesByCode[code].Strings;
+            Assert.Equal(enStrings.Count, strings.Count);
+
+            foreach (var (key, enVal) in enStrings)
+            {
+                Assert.True(strings.TryGetValue(key, out string? val) && !string.IsNullOrWhiteSpace(val),
+                    $"Language '{code}' missing or empty value for key '{key}'.");
+                Assert.False(val!.Contains("joule", StringComparison.OrdinalIgnoreCase),
+                    $"Forbidden reference found in '{code}.{key}'.");
+
+                for (int p = 0; p < 4; p++)
+                {
+                    string token = "{" + p + "}";
+                    Assert.Equal(enVal.Contains(token, StringComparison.Ordinal), val.Contains(token, StringComparison.Ordinal));
+                }
+            }
+        }
+
+        Assert.True(ThemeCatalog.Bundled.CatalogVersion >= 2, $"Expected themes.json catalogVersion >= 2, got {ThemeCatalog.Bundled.CatalogVersion}.");
+        foreach (var theme in ThemeCatalog.Bundled.Themes)
+        {
+            foreach (string code in expectedLangs)
+            {
+                Assert.True(theme.Names.TryGetValue(code, out var name) && !string.IsNullOrWhiteSpace(name),
+                    $"Theme '{theme.Id}' missing localized name for '{code}'.");
+                Assert.True(theme.Descriptions.TryGetValue(code, out var desc) && !string.IsNullOrWhiteSpace(desc),
+                    $"Theme '{theme.Id}' missing localized description for '{code}'.");
+            }
+        }
+    }
 }

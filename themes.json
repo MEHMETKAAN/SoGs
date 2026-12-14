@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "catalogVersion": 1,
-  "updatedUtc": "2026-12-14T00:00:00Z",
+  "catalogVersion": 2,
+  "updatedUtc": "2026-12-14T04:55:00Z",
   "themes": [
     {
       "id": "olympus",
@@ -10,11 +10,21 @@
       "darkGlassHex": "#16110D",
       "names": {
         "tr": "Olimpos Altını",
-        "en": "Olympus Gold"
+        "en": "Olympus Gold",
+        "de": "Olymp-Gold",
+        "es": "Oro del Olimpo",
+        "fr": "Or d'Olympe",
+        "pt": "Ouro do Olimpo",
+        "ru": "Золото Олимпа"
       },
       "descriptions": {
         "tr": "Sıcak altın ve kehribar",
-        "en": "Warm gold and amber"
+        "en": "Warm gold and amber",
+        "de": "Warmes Gold und Bernstein",
+        "es": "Oro cálido y ámbar",
+        "fr": "Or chaud et ambre",
+        "pt": "Ouro quente e âmbar",
+        "ru": "Тёплое золото и янтарь"
       }
     },
     {
@@ -24,11 +34,21 @@
       "darkGlassHex": "#120D1A",
       "names": {
         "tr": "Olimpos Moru",
-        "en": "Olympus Purple"
+        "en": "Olympus Purple",
+        "de": "Olymp-Violett",
+        "es": "Púrpura del Olimpo",
+        "fr": "Pourpre d'Olympe",
+        "pt": "Roxo do Olimpo",
+        "ru": "Пурпур Олимпа"
       },
       "descriptions": {
         "tr": "Derin ametist ışıltısı",
-        "en": "Deep amethyst radiance"
+        "en": "Deep amethyst radiance",
+        "de": "Tiefer Amethystglanz",
+        "es": "Brillo amatista intenso",
+        "fr": "Éclat améthyste profond",
+        "pt": "Brilho ametista profundo",
+        "ru": "Глубокое сияние аметиста"
       }
     },
     {
@@ -38,11 +58,21 @@
       "darkGlassHex": "#0C121A",
       "names": {
         "tr": "Buz Mavisi",
-        "en": "Ice Blue"
+        "en": "Ice Blue",
+        "de": "Eisblau",
+        "es": "Azul Hielo",
+        "fr": "Bleu Glace",
+        "pt": "Azul Gelo",
+        "ru": "Ледяной синий"
       },
       "descriptions": {
         "tr": "Ferah buz mavisi",
-        "en": "Crisp frosted cyan"
+        "en": "Crisp frosted cyan",
+        "de": "Klares, kühles Cyan",
+        "es": "Cian fresco y cristalino",
+        "fr": "Cyan glacé et net",
+        "pt": "Ciano gelado e nítido",
+        "ru": "Чистый морозный голубой"
       }
     },
     {
@@ -52,11 +82,21 @@
       "darkGlassHex": "#0C1612",
       "names": {
         "tr": "Zümrüt",
-        "en": "Emerald"
+        "en": "Emerald",
+        "de": "Smaragd",
+        "es": "Esmeralda",
+        "fr": "Émeraude",
+        "pt": "Esmeralda",
+        "ru": "Изумруд"
       },
       "descriptions": {
         "tr": "Canlı zümrüt yeşili",
-        "en": "Vibrant emerald green"
+        "en": "Vibrant emerald green",
+        "de": "Lebendiges Smaragdgrün",
+        "es": "Verde esmeralda vibrante",
+        "fr": "Vert émeraude éclatant",
+        "pt": "Verde esmeralda vibrante",
+        "ru": "Насыщенный изумрудный"
       }
     },
     {
@@ -66,11 +106,21 @@
       "darkGlassHex": "#180F0D",
       "names": {
         "tr": "Bulut Ateşi",
-        "en": "Cloud Fire"
+        "en": "Cloud Fire",
+        "de": "Wolkenfeuer",
+        "es": "Fuego Solar",
+        "fr": "Feu Solaire",
+        "pt": "Fogo Solar",
+        "ru": "Солнечный огонь"
       },
       "descriptions": {
         "tr": "Sıcak gün batımı tonu",
-        "en": "Warm sunset orange"
+        "en": "Warm sunset orange",
+        "de": "Warmes Abendrot-Orange",
+        "es": "Naranja cálido de atardecer",
+        "fr": "Orange chaud de crépuscule",
+        "pt": "Laranja quente do pôr do sol",
+        "ru": "Тёплый закатный оранжевый"
       }
     },
     {
@@ -80,11 +130,21 @@
       "darkGlassHex": "#180D12",
       "names": {
         "tr": "Kızıl Mercan",
-        "en": "Crimson Coral"
+        "en": "Crimson Coral",
+        "de": "Korallenrot",
+        "es": "Coral Carmesí",
+        "fr": "Corail Carmin",
+        "pt": "Coral Carmesim",
+        "ru": "Алый коралл"
       },
       "descriptions": {
         "tr": "Yumuşak mercan ve gül",
-        "en": "Soft coral and rose"
+        "en": "Soft coral and rose",
+        "de": "Sanftes Koralle und Rosé",
+        "es": "Coral suave y rosa",
+        "fr": "Corail doux et rose",
+        "pt": "Coral suave e rosa",
+        "ru": "Мягкий коралл и роза"
       }
     },
     {
@@ -94,11 +154,21 @@
       "darkGlassHex": "#0D111B",
       "names": {
         "tr": "Kraliyet Mavisi",
-        "en": "Royal Blue"
+        "en": "Royal Blue",
+        "de": "Königsblau",
+        "es": "Azul Real",
+        "fr": "Bleu Royal",
+        "pt": "Azul Real",
+        "ru": "Королевский синий"
       },
       "descriptions": {
         "tr": "Net elektrik mavisi",
-        "en": "Pure electric cobalt"
+        "en": "Pure electric cobalt",
+        "de": "Klares elektrisches Kobalt",
+        "es": "Cobalto eléctrico puro",
+        "fr": "Cobalt électrique pur",
+        "pt": "Cobalto elétrico puro",
+        "ru": "Чистый электрик кобальт"
       }
     },
     {
@@ -108,11 +178,21 @@
       "darkGlassHex": "#141210",
       "names": {
         "tr": "Klasik Kehribar",
-        "en": "Classic Amber"
+        "en": "Classic Amber",
+        "de": "Klassik-Bernstein",
+        "es": "Ámbar Clásico",
+        "fr": "Ambre Classique",
+        "pt": "Âmbar Clássico",
+        "ru": "Классический янтарь"
       },
       "descriptions": {
         "tr": "Parlak saf kehribar",
-        "en": "Vibrant golden amber"
+        "en": "Vibrant golden amber",
+        "de": "Leuchtender Goldbernstein",
+        "es": "Ámbar dorado brillante",
+        "fr": "Ambre doré lumineux",
+        "pt": "Âmbar dourado brilhante",
+        "ru": "Яркий золотистый янтарь"
       }
     }
   ]
