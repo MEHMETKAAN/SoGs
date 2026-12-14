@@ -26,16 +26,11 @@ public sealed class Settings
     public const string DefaultHex = "#F5BE41";
     public const int DefaultGlassOpacity = 62;
 
-    private static readonly HashSet<string> ValidThemes = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "olympus", "amethyst", "cyan", "emerald", "solar", "coral", "cobalt", "amber", "windows", "custom"
-    };
     private static readonly HashSet<string> ValidSurfaces = new(StringComparer.OrdinalIgnoreCase) { "glass", "system", "solid" };
     private static readonly HashSet<string> ValidLogos = new(StringComparer.OrdinalIgnoreCase) { "vector", "pixel", "minimal" };
     private static readonly HashSet<string> ValidBadgeStyles = new(StringComparer.OrdinalIgnoreCase) { "pill", "plain" };
     private static readonly HashSet<string> ValidColorModes = new(StringComparer.OrdinalIgnoreCase) { "theme", "dynamic" };
     private static readonly HashSet<string> ValidTrayModes = new(StringComparer.OrdinalIgnoreCase) { "logo", "pct", "ring" };
-    private static readonly HashSet<string> ValidLanguages = new(StringComparer.OrdinalIgnoreCase) { "auto", "tr", "en" };
     private static readonly HashSet<string> ValidNotifyPlaces = new(StringComparer.OrdinalIgnoreCase) { "widget", "windows", "off" };
     private static readonly HashSet<string> ValidHandleColors = new(StringComparer.OrdinalIgnoreCase) { "theme", "ice", "white", "gray", "custom" };
     private static readonly HashSet<int> ValidUsbIntervals = new() { 0, 2, 5, 10 };
@@ -94,6 +89,9 @@ public sealed class Settings
     [JsonPropertyName("notifySound")]
     public bool NotifySound { get; set; } = true;
 
+    [JsonPropertyName("notifySoundVolume")]
+    public int NotifySoundVolume { get; set; } = 70;
+
     [JsonPropertyName("widgetEnabled")]
     public bool WidgetEnabled { get; set; } = false;
 
@@ -133,6 +131,9 @@ public sealed class Settings
     [JsonPropertyName("autoSyncCatalog")]
     public bool AutoSyncCatalog { get; set; } = true;
 
+    [JsonPropertyName("autoStageUpdates")]
+    public bool AutoStageUpdates { get; set; } = false;
+
     [JsonPropertyName("allowedHidVendors")]
     public HashSet<string> AllowedHidVendors { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -155,9 +156,23 @@ public sealed class Settings
             AllowedHidVendors.Add(clean);
     }
 
+    private static bool IsValidThemeId(string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return false;
+        string norm = id.Trim().ToLowerInvariant();
+        return norm is "windows" or "custom" || ThemeCatalog.Current.HasTheme(norm);
+    }
+
+    private static bool IsValidLanguageCode(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code)) return false;
+        string norm = code.Trim().ToLowerInvariant();
+        return norm == "auto" || L.HasLanguage(norm);
+    }
+
     public void ValidateAndClamp()
     {
-        ThemeId = ValidThemes.Contains(ThemeId ?? "") ? ThemeId!.ToLowerInvariant() : "olympus";
+        ThemeId = IsValidThemeId(ThemeId) ? ThemeId!.Trim().ToLowerInvariant() : "olympus";
         CustomHex = SanitizeHex(CustomHex);
         Surface = ValidSurfaces.Contains(Surface ?? "") ? Surface!.ToLowerInvariant() : "glass";
         GlassOpacity = Math.Clamp(GlassOpacity, 20, 95);
@@ -165,8 +180,9 @@ public sealed class Settings
         BadgeStyle = ValidBadgeStyles.Contains(BadgeStyle ?? "") ? BadgeStyle!.ToLowerInvariant() : "pill";
         ColorMode = ValidColorModes.Contains(ColorMode ?? "") ? ColorMode!.ToLowerInvariant() : "theme";
         TrayMode = ValidTrayModes.Contains(TrayMode ?? "") ? TrayMode!.ToLowerInvariant() : "logo";
-        Language = ValidLanguages.Contains(Language ?? "") ? Language!.ToLowerInvariant() : "auto";
+        Language = IsValidLanguageCode(Language) ? Language!.Trim().ToLowerInvariant() : "auto";
         LowBatteryThreshold = Math.Clamp(LowBatteryThreshold, 5, 50);
+        NotifySoundVolume = Math.Clamp(NotifySoundVolume, 10, 100);
         NotifyPlace = ValidNotifyPlaces.Contains(NotifyPlace ?? "") ? NotifyPlace!.ToLowerInvariant() : "widget";
         WidgetSide = string.Equals(WidgetSide, "left", StringComparison.OrdinalIgnoreCase) ? "left" : "right";
         WidgetHandleColor = ValidHandleColors.Contains(WidgetHandleColor ?? "") ? WidgetHandleColor!.ToLowerInvariant() : "theme";

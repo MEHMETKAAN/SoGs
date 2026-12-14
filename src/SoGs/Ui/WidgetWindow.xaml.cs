@@ -44,7 +44,8 @@ public partial class WidgetWindow : Window
     public event Action? ExpandedHoverTriggered;
     public event Action? PositionChanged;
 
-    public bool CanShowWidgetNotice => _settings.WidgetEnabled && !_fullscreenHidden;
+    public IntPtr WindowHandle => _hwnd;
+    public bool CanShowWidgetNotice => !_fullscreenHidden && !FullscreenDetector.IsFullscreenActive(_hwnd);
 
     public WidgetWindow(Settings settings)
     {
@@ -88,6 +89,15 @@ public partial class WidgetWindow : Window
         {
             _hwnd = new WindowInteropHelper(this).Handle;
             NativeWindow.ApplyToolWindowStyle(this, noActivate: true);
+            HwndSource.FromHwnd(_hwnd)?.AddHook((IntPtr _, int msg, IntPtr _, IntPtr _, ref bool handled) =>
+            {
+                if (msg == NativeWindow.WM_MOUSEACTIVATE)
+                {
+                    handled = true;
+                    return NativeWindow.MA_NOACTIVATE;
+                }
+                return IntPtr.Zero;
+            });
             _blur = BlurUnderlay.Attach(this);
             SyncChrome();
             Place();
@@ -240,7 +250,7 @@ public partial class WidgetWindow : Window
             _expandDelay.Stop();
             _collapseDelay.Stop();
 
-            _temporaryToastOnly = !_settings.WidgetEnabled && notice.IsPreview;
+            _temporaryToastOnly = !_settings.WidgetEnabled;
             _showingToast = true;
 
             Color ringCol = notice.Kind switch
@@ -272,6 +282,7 @@ public partial class WidgetWindow : Window
             ToastCard.Visibility = Visibility.Visible;
 
             if (!IsVisible) Show();
+            NativeWindow.EnsureTopMostNoActivate(this);
             UpdateLayout();
             Place();
             NativeWindow.ApplyDwmChrome(this, ThemeEngine.IsDark, ThemeEngine.CurrentSurface);
@@ -369,18 +380,29 @@ public partial class WidgetWindow : Window
 
     private void CheckFullscreen()
     {
-        if (!_settings.WidgetEnabled || _tourDemoActive) return;
+        if ((!_settings.WidgetEnabled && !_showingToast) || _tourDemoActive) return;
         bool fs = FullscreenDetector.IsFullscreenActive(_hwnd);
-        if (fs == _fullscreenHidden) return;
+        if (fs == _fullscreenHidden && !(fs && _showingToast)) return;
         _fullscreenHidden = fs;
         if (fs)
         {
+            if (_showingToast)
+            {
+                _animSeq++;
+                _noticeTimer.Stop();
+                _showingToast = false;
+                _temporaryToastOnly = false;
+                ToastCard.Visibility = Visibility.Collapsed;
+                ToastCard.Opacity = 1;
+                ToastTranslate.X = 0;
+            }
+            _blur?.HideImmediate();
             Hide();
-            _blur?.Sync();
         }
         else if (_settings.WidgetEnabled)
         {
-            Show();
+            if (!IsVisible) Show();
+            NativeWindow.EnsureTopMostNoActivate(this);
             Place();
             SyncChrome();
         }

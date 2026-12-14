@@ -12,20 +12,27 @@ public sealed class TrayController : IDisposable
     private readonly ContextMenuStrip _menu;
     private readonly FluentTrayMenuRenderer _renderer = new();
     private readonly Font _menuFont = new("Segoe UI", 9.5f, FontStyle.Regular, GraphicsUnit.Point);
+    private readonly ToolStripMenuItem _miUpdate;
+    private readonly ToolStripSeparator _sepUpdate;
     private readonly ToolStripMenuItem _miOpen;
     private readonly ToolStripMenuItem _miRefresh;
     private readonly ToolStripMenuItem _miWidget;
+    private readonly ToolStripMenuItem _miDnd;
     private readonly ToolStripMenuItem _miSettings;
     private readonly ToolStripMenuItem _miAutostart;
     private readonly ToolStripMenuItem _miExit;
+    private UpdateReleaseInfo? _availableUpdate;
+    private bool _updateStaged;
     private Icon? _currentIcon;
     private bool _disposed;
 
     public event Action? TogglePanelRequested;
     public event Action? RefreshRequested;
     public event Action<bool>? WidgetToggled;
+    public event Action<bool>? DndToggled;
     public event Action? SettingsRequested;
     public event Action<bool>? AutostartToggled;
+    public event Action<UpdateReleaseInfo>? UpdateInstallRequested;
     public event Action? ExitRequested;
 
     public TrayController(Settings settings)
@@ -42,6 +49,15 @@ public sealed class TrayController : IDisposable
         _menu.HandleCreated += (_, _) => NativeWindow.ApplyDwmMenuChrome(_menu.Handle, ThemeEngine.IsDark);
         _menu.Opening += (_, _) => ApplyMenuTheme();
 
+        _miUpdate = CreateMenuItem();
+        _miUpdate.Visible = false;
+        _miUpdate.Click += (_, _) =>
+        {
+            if (_availableUpdate is not null)
+                UpdateInstallRequested?.Invoke(_availableUpdate);
+        };
+        _sepUpdate = new ToolStripSeparator { Visible = false };
+
         _miOpen = CreateMenuItem();
         _miOpen.Click += (_, _) => TogglePanelRequested?.Invoke();
 
@@ -51,6 +67,10 @@ public sealed class TrayController : IDisposable
         _miWidget = CreateMenuItem(checkOnClick: true);
         _miWidget.Checked = settings.WidgetEnabled;
         _miWidget.Click += (_, _) => WidgetToggled?.Invoke(_miWidget.Checked);
+
+        _miDnd = CreateMenuItem(checkOnClick: true);
+        _miDnd.Checked = false;
+        _miDnd.Click += (_, _) => DndToggled?.Invoke(_miDnd.Checked);
 
         _miSettings = CreateMenuItem();
         _miSettings.Click += (_, _) => SettingsRequested?.Invoke();
@@ -66,10 +86,13 @@ public sealed class TrayController : IDisposable
         _miExit = CreateMenuItem();
         _miExit.Click += (_, _) => ExitRequested?.Invoke();
 
+        _menu.Items.Add(_miUpdate);
+        _menu.Items.Add(_sepUpdate);
         _menu.Items.Add(_miOpen);
         _menu.Items.Add(_miRefresh);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(_miWidget);
+        _menu.Items.Add(_miDnd);
         _menu.Items.Add(_miSettings);
         _menu.Items.Add(_miAutostart);
         _menu.Items.Add(new ToolStripSeparator());
@@ -85,6 +108,8 @@ public sealed class TrayController : IDisposable
         {
             if (e.Button == MouseButtons.Left)
                 TogglePanelRequested?.Invoke();
+            else if (e.Button == MouseButtons.Middle)
+                RefreshRequested?.Invoke();
         };
 
         ApplyLocalization();
@@ -120,9 +145,36 @@ public sealed class TrayController : IDisposable
         _miOpen.Text = L.T("action.openPanel");
         _miRefresh.Text = L.T("action.refresh");
         _miWidget.Text = L.T("action.showWidget");
+        _miDnd.Text = L.T("action.dnd");
         _miSettings.Text = L.T("action.settings");
         _miAutostart.Text = L.T("action.autostart");
         _miExit.Text = L.T("action.exit");
+        SyncUpdateMenuItem();
+    }
+
+    public void SetAvailableUpdate(UpdateReleaseInfo? info, bool isStaged = false)
+    {
+        if (_disposed) return;
+        _availableUpdate = info;
+        _updateStaged = isStaged;
+        SyncUpdateMenuItem();
+    }
+
+    private void SyncUpdateMenuItem()
+    {
+        if (_availableUpdate is not null)
+        {
+            _miUpdate.Text = _updateStaged
+                ? L.F("action.updateReady", _availableUpdate.Version)
+                : L.F("action.updateAvailable", _availableUpdate.Version);
+            _miUpdate.Visible = true;
+            _sepUpdate.Visible = true;
+        }
+        else
+        {
+            _miUpdate.Visible = false;
+            _sepUpdate.Visible = false;
+        }
     }
 
     public void SyncChecks(bool widgetEnabled, bool autostartEnabled)
@@ -145,11 +197,13 @@ public sealed class TrayController : IDisposable
         ApplyMenuTheme();
     }
 
-    public void ShowBalloon(string title, string body, ToolTipIcon icon = ToolTipIcon.Info)
+    public void ShowBalloon(string title, string body, ToolTipIcon icon = ToolTipIcon.Info, bool silent = true)
     {
         if (_disposed) return;
         try
         {
+            if (silent && NativeWindow.ShowSilentBalloon(_tray, title, body, icon == ToolTipIcon.Warning))
+                return;
             _tray.ShowBalloonTip(4000, title, body, icon);
         }
         catch (Exception ex)

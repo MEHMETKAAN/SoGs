@@ -18,7 +18,10 @@ public sealed class ReadingService
 {
     public static readonly TimeSpan PanelAutoRefreshAge = TimeSpan.FromSeconds(20);
     public static readonly TimeSpan WidgetHoverRefreshAge = TimeSpan.FromSeconds(60);
-    public static readonly TimeSpan ArrivalDebounceDelay = TimeSpan.FromMilliseconds(850);
+    public static readonly TimeSpan ArrivalDebounceDelay = TimeSpan.FromMilliseconds(650);
+    public static readonly TimeSpan DeviceTreeDebounceDelay = TimeSpan.FromMilliseconds(1000);
+    public static readonly TimeSpan ArrivalSettlingFollowUpDelay = TimeSpan.FromMilliseconds(2200);
+    public static readonly TimeSpan MaskedMissConfirmDelay = TimeSpan.FromSeconds(3);
 
     private readonly ProviderRegistry _registry;
     private readonly Settings _settings;
@@ -28,6 +31,8 @@ public sealed class ReadingService
     private readonly Func<List<HidCollection>> _scanHid;
     private readonly Func<List<OtherDeviceInfo>> _scanOtherBt;
     private readonly bool _persistFiles;
+    private readonly bool _enableAutoFollowUp;
+    private readonly TimeSpan _confirmMissDelay;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly object _stateLock = new();
     private readonly object _arrivalLock = new();
@@ -38,6 +43,7 @@ public sealed class ReadingService
     private readonly Dictionary<string, int> _transientNoDataMisses = new(StringComparer.OrdinalIgnoreCase);
     private DateTime? _lastFullReadUtc;
     private CancellationTokenSource? _arrivalCts;
+    private CancellationTokenSource? _confirmMissCts;
 
     public ReadingService(
         ProviderRegistry registry,
@@ -47,7 +53,9 @@ public sealed class ReadingService
         IClock? clock = null,
         Func<List<HidCollection>>? scanHid = null,
         bool persistFiles = true,
-        Func<List<OtherDeviceInfo>>? scanOtherBt = null)
+        Func<List<OtherDeviceInfo>>? scanOtherBt = null,
+        bool? enableAutoFollowUp = null,
+        TimeSpan? confirmMissDelay = null)
     {
         _registry = registry;
         _settings = settings;
@@ -57,6 +65,8 @@ public sealed class ReadingService
         _scanHid = scanHid ?? HidInventory.Scan;
         _scanOtherBt = scanOtherBt ?? (persistFiles ? BluetoothPnp.CollectConnectedWithoutBattery : () => new List<OtherDeviceInfo>());
         _persistFiles = persistFiles;
+        _enableAutoFollowUp = enableAutoFollowUp ?? persistFiles;
+        _confirmMissDelay = confirmMissDelay ?? MaskedMissConfirmDelay;
     }
 
     public IReadOnlyList<MergedDevice> Current { get { lock (_stateLock) return _current; } }
@@ -71,6 +81,7 @@ public sealed class ReadingService
     public async Task RefreshFullAsync(bool force = false)
     {
         IReadOnlyList<MergedDevice>? snapshot = null;
+        bool maskedMiss = false;
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -91,7 +102,7 @@ public sealed class ReadingService
             var btOthers = await Task.Run(_scanOtherBt).ConfigureAwait(false);
             lock (_stateLock)
             {
-                var stabilized = StabilizeTransientNoDataLocked(live);
+                var stabilized = StabilizeTransientNoDataLocked(live, out maskedMiss);
                 _lastLive = stabilized;
                 _lastFullReadUtc = now;
                 snapshot = ApplyLocked(stabilized, now);
@@ -103,6 +114,7 @@ public sealed class ReadingService
             _gate.Release();
         }
         if (snapshot is not null) Updated?.Invoke(snapshot);
+        if (maskedMiss && _enableAutoFollowUp) ScheduleMaskedMissConfirm();
     }
 
     public async Task RefreshBluetoothOnlyAsync()
@@ -158,10 +170,12 @@ public sealed class ReadingService
         return Task.CompletedTask;
     }
 
-    public async Task OnDeviceArrivalAsync()
+    public async Task OnDeviceArrivalAsync(bool isHidChange = true)
     {
-        // Trailing debounce: collapses rapid OS WM_DEVICECHANGE bursts from a single plug/unplug
-        // into one fast refresh (~0.85s), while NEVER swallowing a quick unplug -> replug sequence!
+        // Two-stage trailing debounce:
+        // 1) Fast pass (~0.65s HID / ~1.0s PnP) delivers near-instant plug/unplug notifications.
+        // 2) Single settling follow-up (+2.2s) catches slower Bluetooth HID / DualSense 0x31 / BT PnP handoffs
+        //    so notifications never sit delayed waiting for the 5-minute USB timer or manual panel click!
         CancellationToken token;
         lock (_arrivalLock)
         {
@@ -173,7 +187,7 @@ public sealed class ReadingService
 
         try
         {
-            await Task.Delay(ArrivalDebounceDelay, token).ConfigureAwait(false);
+            await Task.Delay(isHidChange ? ArrivalDebounceDelay : DeviceTreeDebounceDelay, token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -181,6 +195,43 @@ public sealed class ReadingService
         }
 
         await RefreshFullAsync(force: true).ConfigureAwait(false);
+
+        if (!_enableAutoFollowUp) return;
+
+        try
+        {
+            await Task.Delay(ArrivalSettlingFollowUpDelay, token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        await RefreshFullAsync(force: true).ConfigureAwait(false);
+    }
+
+    private void ScheduleMaskedMissConfirm()
+    {
+        CancellationToken token;
+        lock (_arrivalLock)
+        {
+            try { _confirmMissCts?.Cancel(); } catch { }
+            try { _confirmMissCts?.Dispose(); } catch { }
+            _confirmMissCts = new CancellationTokenSource();
+            token = _confirmMissCts.Token;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(_confirmMissDelay, token).ConfigureAwait(false);
+                if (!token.IsCancellationRequested)
+                    await RefreshFullAsync(force: true).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { Log.Error("ReadingService.ConfirmMiss", ex); }
+        }, token);
     }
 
     public void ReprojectFromSettings()
@@ -234,8 +285,9 @@ public sealed class ReadingService
     /// from immediately flashing a live device gray or triggering a bogus reconnect alert on the next poll.
     /// Explicit Disconnected replies and physically unplugged devices still drop offline immediately.
     /// </summary>
-    private List<DeviceReading> StabilizeTransientNoDataLocked(List<DeviceReading> live)
+    private List<DeviceReading> StabilizeTransientNoDataLocked(List<DeviceReading> live, out bool maskedAnyMiss)
     {
+        maskedAnyMiss = false;
         var liveKeys = new HashSet<string>(live.Select(r => r.RawKey), StringComparer.OrdinalIgnoreCase);
         foreach (var staleKey in _transientNoDataMisses.Keys.Where(k => !liveKeys.Contains(k)).ToList())
             _transientNoDataMisses.Remove(staleKey);
@@ -267,6 +319,7 @@ public sealed class ReadingService
                 _transientNoDataMisses[r.RawKey] = misses;
                 if (misses == 1)
                 {
+                    maskedAnyMiss = true;
                     result.Add(prev);
                     continue;
                 }

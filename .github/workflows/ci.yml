@@ -23,14 +23,26 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      - name: Validate devices.json schema
+      - name: Validate devices.json, locales.json, and themes.json schemas
         shell: pwsh
         run: |
-          $raw = Get-Content devices.json -Raw | ConvertFrom-Json
-          if ($raw.schemaVersion -ne 1) { throw "Invalid schemaVersion" }
-          if ($raw.catalogVersion -lt 1) { throw "Invalid catalogVersion" }
-          if ($raw.steelseries.Count -lt 1) { throw "Empty steelseries list" }
-          Write-Host "devices.json OK (v$($raw.catalogVersion), $($raw.steelseries.Count) SteelSeries entries)"
+          $dev = Get-Content devices.json -Raw | ConvertFrom-Json
+          if ($dev.schemaVersion -ne 1) { throw "Invalid devices.json schemaVersion" }
+          if ($dev.catalogVersion -lt 1) { throw "Invalid devices.json catalogVersion" }
+          if ($dev.steelseries.Count -lt 1) { throw "Empty steelseries list" }
+          Write-Host "devices.json OK (v$($dev.catalogVersion), $($dev.steelseries.Count) SteelSeries entries)"
+
+          $loc = Get-Content locales.json -Raw | ConvertFrom-Json
+          if ($loc.schemaVersion -ne 1) { throw "Invalid locales.json schemaVersion" }
+          if ($loc.catalogVersion -lt 1) { throw "Invalid locales.json catalogVersion" }
+          if ($loc.languages.Count -lt 2) { throw "locales.json must contain at least tr and en" }
+          Write-Host "locales.json OK (v$($loc.catalogVersion), $($loc.languages.Count) languages)"
+
+          $thm = Get-Content themes.json -Raw | ConvertFrom-Json
+          if ($thm.schemaVersion -ne 1) { throw "Invalid themes.json schemaVersion" }
+          if ($thm.catalogVersion -lt 1) { throw "Invalid themes.json catalogVersion" }
+          if ($thm.themes.Count -lt 1) { throw "Empty themes list" }
+          Write-Host "themes.json OK (v$($thm.catalogVersion), $($thm.themes.Count) themes)"
 
       - name: Check zero third-party NuGet packages
         shell: pwsh

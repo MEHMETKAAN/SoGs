@@ -34,8 +34,10 @@ public partial class SettingsWindow : Window
     public event Action? ReplayTourRequested;
     public event Action? CheckUpdatesRequested;
     public event Action<UpdateReleaseInfo>? UpdateInstallRequested;
+    public event Action? AutoStageEnabledRequested;
     public Func<string, bool>? HotkeyChangeRequested;
     private UpdateReleaseInfo? _availableUpdate;
+    private bool _updateStaged;
 
     public SettingsWindow(Settings settings)
     {
@@ -213,12 +215,12 @@ public partial class SettingsWindow : Window
             TrayPct.IsChecked = _settings.TrayMode == "pct";
             TrayRing.IsChecked = _settings.TrayMode == "ring";
 
-            LangAuto.IsChecked = _settings.Language == "auto";
-            LangTr.IsChecked = _settings.Language == "tr";
-            LangEn.IsChecked = _settings.Language == "en";
+            BuildLanguageSelector();
 
             ChkAutostart.IsChecked = Autostart.IsEnabled();
             ChkAutoUpdates.IsChecked = _settings.AutoCheckUpdates;
+            ChkAutoStageUpdates.IsChecked = _settings.AutoStageUpdates;
+            UpdateAutoStageRowState();
             UpdateHotkeyUi();
             ChkWidgetEnabled.IsChecked = _settings.WidgetEnabled;
             SideLeft.IsChecked = _settings.WidgetSide == "left";
@@ -239,6 +241,10 @@ public partial class SettingsWindow : Window
             ChkNotifyLow.IsChecked = _settings.NotifyLowBattery;
             ChkNotifyFull.IsChecked = _settings.NotifyFullCharge;
             ChkNotifySound.IsChecked = _settings.NotifySound;
+            SoundVolumeSlider.Value = _settings.NotifySoundVolume;
+            SoundVolumeText.Text = L.FormatPercent(_settings.NotifySoundVolume);
+            Sounds.VolumePercent = _settings.NotifySoundVolume;
+            UpdateSoundPreviewVisibility();
 
             Int2.IsChecked = _settings.UsbRefreshMinutes == 2;
             Int5.IsChecked = _settings.UsbRefreshMinutes == 5;
@@ -290,12 +296,13 @@ public partial class SettingsWindow : Window
         TrayRing.Content = L.T("appearance.tray.ring");
 
         LblLanguage.Text = L.T("general.language");
-        LangAuto.Content = L.T("general.lang.auto");
-        LangTr.Content = L.T("general.lang.tr");
-        LangEn.Content = L.T("general.lang.en");
+        BuildLanguageSelector();
         LblStartup.Text = L.T("general.startup");
+        LblUpdatesSec.Text = L.T("update.sectionTitle");
         LblAutoUpdates.Text = L.T("update.autoTitle");
         LblAutoUpdatesDesc.Text = L.T("update.autoDesc");
+        LblAutoStageUpdates.Text = L.T("update.autoStageTitle");
+        LblAutoStageUpdatesDesc.Text = L.T("update.autoStageDesc");
         LblHotkey.Text = L.T("general.hotkey");
         LblHotkeyDesc.Text = L.T("general.hotkeyDesc");
         HotkeyResetBtn.Content = L.T("general.hotkeyReset");
@@ -326,6 +333,12 @@ public partial class SettingsWindow : Window
         LblNotifyFull.Text = L.T("general.notifyFull");
         LblNotifySound.Text = L.T("general.notifySound");
         LblNotifySoundDesc.Text = L.T("general.notifySoundDesc");
+        LblSoundVolume.Text = L.T("general.soundVolume");
+        SoundVolumeText.Text = L.FormatPercent(_settings.NotifySoundVolume);
+        BtnSoundConnected.Content = L.T("general.soundPreview.connected");
+        BtnSoundDisconnected.Content = L.T("general.soundPreview.disconnected");
+        BtnSoundLow.Content = L.T("general.soundPreview.low");
+        BtnSoundFull.Content = L.T("general.soundPreview.full");
 
         LblHardwareSec.Text = L.T("general.refreshHardware");
         LblUsbInterval.Text = L.T("general.usbInterval");
@@ -352,9 +365,11 @@ public partial class SettingsWindow : Window
         LblAboutSubtitle.Text = L.T("about.subtitle");
         var cat = DeviceCatalog.Current;
         int modelCount = cat.SteelSeriesByPid.Count + cat.LogitechReceivers.Count + cat.LogitechHeadsetsByPid.Count;
-        LblAboutCatalog.Text = L.F("update.catalogInfo", cat.CatalogVersion, modelCount);
+        LblAboutCatalog.Text = L.F("update.catalogInfo", cat.CatalogVersion, modelCount, L.CatalogVersion, ThemeCatalog.Current.CatalogVersion);
         LblAboutCheckUpdates.Text = _availableUpdate is not null
-            ? $"{L.F("update.bannerTitle", _availableUpdate.Version)} — {L.T("update.installBtn")}"
+            ? (_updateStaged
+                ? $"{L.F("update.stagedReady", _availableUpdate.Version)} — {L.T("update.applyNowBtn")}"
+                : $"{L.F("update.bannerTitle", _availableUpdate.Version)} — {L.T("update.installBtn")}")
             : L.T("update.checkNow");
         if (string.IsNullOrEmpty(LblAboutUpdateStatus.Text))
             LblAboutUpdateStatus.Text = L.T("update.upToDate");
@@ -555,7 +570,7 @@ public partial class SettingsWindow : Window
         Color winAccent = ThemeEngine.ReadWindowsAccent(ThemeEngine.IsDark);
         Color customCol = ColorMath.FromHex(_settings.CustomHex);
         var items = ThemeEngine.Presets
-            .Select(p => (p.Id, ColorMath.FromHex(p.Hex), L.T(p.NameKey), L.T(p.DescKey)))
+            .Select(p => (p.Id, ColorMath.FromHex(p.Hex), p.ResolveName(), p.ResolveDescription()))
             .Append(("windows", winAccent, L.T("theme.windows.name"), L.T("theme.windows.desc")))
             .Append(("custom", customCol, L.T("theme.custom.name"), L.T("theme.custom.desc")));
 
@@ -821,10 +836,69 @@ public partial class SettingsWindow : Window
         AppearanceChanged?.Invoke();
     }
 
+    private void BuildLanguageSelector()
+    {
+        if (LanguageButtonsHost is null) return;
+        bool prevLoading = _loading;
+        _loading = true;
+        try
+        {
+            LanguageButtonsHost.Children.Clear();
+            var entries = new List<(string Code, string Label)>
+            {
+                ("auto", L.T("general.lang.auto")),
+            };
+            foreach (var lang in L.AvailableLanguages)
+                entries.Add((lang.Code, lang.NativeName));
+
+            LanguageButtonsHost.Columns = Math.Clamp(entries.Count, 2, 4);
+            var style = (Style)FindResource("SegBtn");
+            foreach (var (code, label) in entries)
+            {
+                var rb = new RadioButton
+                {
+                    Style = style,
+                    GroupName = "LangGrp",
+                    Content = label,
+                    Tag = code,
+                    IsChecked = string.Equals(_settings.Language, code, StringComparison.OrdinalIgnoreCase),
+                };
+                rb.Checked += OnLanguageChanged;
+                LanguageButtonsHost.Children.Add(rb);
+            }
+        }
+        finally
+        {
+            _loading = prevLoading;
+        }
+    }
+
+    private void UpdateAutoStageRowState()
+    {
+        if (AutoStageRow is null) return;
+        bool on = _settings.AutoCheckUpdates;
+        AutoStageRow.IsEnabled = on;
+        AutoStageRow.Opacity = on ? 1.0 : 0.42;
+    }
+
+    public void RefreshCatalogDrivenUi()
+    {
+        void Apply()
+        {
+            ApplyLocalizedText();
+            UpdateHandleColorSection();
+            RefreshPreviewAndSelectors();
+            BuildHiddenList();
+        }
+        if (Dispatcher.CheckAccess()) Apply();
+        else Dispatcher.Invoke(Apply);
+    }
+
     private void OnLanguageChanged(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
-        _settings.Language = LangTr.IsChecked == true ? "tr" : LangEn.IsChecked == true ? "en" : "auto";
+        string code = sender is RadioButton { Tag: string tag } ? tag : "auto";
+        _settings.Language = code;
         L.SetLanguage(_settings.Language);
         _settings.Save();
         ApplyLocalizedText();
@@ -835,12 +909,41 @@ public partial class SettingsWindow : Window
         GeneralSettingsChanged?.Invoke();
     }
 
+    private void UpdateSoundPreviewVisibility()
+    {
+        if (SoundPreviewRow is null) return;
+        SoundPreviewRow.Visibility = _settings.NotifySound ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnPreviewSoundClick(object sender, RoutedEventArgs e)
+    {
+        string tag = sender is Button { Tag: string t } ? t : "low";
+        var cue = tag switch
+        {
+            "connected" => SoundCue.Connected,
+            "disconnected" => SoundCue.Disconnected,
+            "full" => SoundCue.FullCharge,
+            _ => SoundCue.LowBattery,
+        };
+        Sounds.Play(cue);
+    }
+
     private void OnAutostartToggled(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
         bool on = ChkAutostart.IsChecked == true;
         Autostart.SetEnabled(on);
         AutostartChanged?.Invoke(on);
+    }
+
+    private void OnSoundVolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_loading || SoundVolumeText is null) return;
+        int val = (int)Math.Round(e.NewValue);
+        SoundVolumeText.Text = L.FormatPercent(val);
+        _settings.NotifySoundVolume = val;
+        Sounds.VolumePercent = val;
+        ScheduleDebouncedSave(broadcastGeneral: false);
     }
 
     private void OnThresholdChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -868,9 +971,11 @@ public partial class SettingsWindow : Window
     private void OnGeneralOptionChanged(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
+        bool wasAutoStage = _settings.AutoStageUpdates;
         _settings.WidgetEnabled = ChkWidgetEnabled.IsChecked == true;
         _settings.AutoCheckUpdates = ChkAutoUpdates.IsChecked == true;
         _settings.AutoSyncCatalog = ChkAutoUpdates.IsChecked == true;
+        _settings.AutoStageUpdates = ChkAutoStageUpdates.IsChecked == true;
         _settings.WidgetSide = SideLeft.IsChecked == true ? "left" : "right";
         _settings.WidgetAutoHide = VisAutoHide.IsChecked == true;
         _settings.NotifyLowBattery = ChkNotifyLow.IsChecked == true;
@@ -879,9 +984,14 @@ public partial class SettingsWindow : Window
         _settings.UsbRefreshMinutes = Int2.IsChecked == true ? 2 : Int10.IsChecked == true ? 10 : IntOff.IsChecked == true ? 0 : 5;
         _settings.DualSenseBtAutoWake = ChkDsWake.IsChecked == true;
 
+        UpdateAutoStageRowState();
+        UpdateSoundPreviewVisibility();
         UpdateHandleColorSection();
         _settings.Save();
         GeneralSettingsChanged?.Invoke();
+
+        if (!wasAutoStage && _settings.AutoStageUpdates && _settings.AutoCheckUpdates && _availableUpdate is not null && !_updateStaged)
+            AutoStageEnabledRequested?.Invoke();
     }
 
     private void OnReportDeviceClick(object sender, RoutedEventArgs e) => ReportDeviceRequested?.Invoke();
@@ -911,19 +1021,22 @@ public partial class SettingsWindow : Window
         ShowActiveTab(animate: true, slideFromX: -12);
     }
 
-    public void SetUpdateStatus(UpdateReleaseInfo? info, string statusText, bool busy = false)
+    public void SetUpdateStatus(UpdateReleaseInfo? info, string statusText, bool busy = false, bool isStaged = false)
     {
         void Apply()
         {
             _availableUpdate = info;
+            _updateStaged = isStaged;
             CheckUpdatesNowBtn.IsEnabled = !busy;
             LblAboutCheckUpdates.Text = info is not null
-                ? $"{L.F("update.bannerTitle", info.Version)} — {L.T("update.installBtn")}"
+                ? (_updateStaged
+                    ? $"{L.F("update.stagedReady", info.Version)} — {L.T("update.applyNowBtn")}"
+                    : $"{L.F("update.bannerTitle", info.Version)} — {L.T("update.installBtn")}")
                 : L.T("update.checkNow");
             LblAboutUpdateStatus.Text = statusText;
             var cat = DeviceCatalog.Current;
             int modelCount = cat.SteelSeriesByPid.Count + cat.LogitechReceivers.Count + cat.LogitechHeadsetsByPid.Count;
-            LblAboutCatalog.Text = L.F("update.catalogInfo", cat.CatalogVersion, modelCount);
+            LblAboutCatalog.Text = L.F("update.catalogInfo", cat.CatalogVersion, modelCount, L.CatalogVersion, ThemeCatalog.Current.CatalogVersion);
         }
         if (Dispatcher.CheckAccess()) Apply();
         else Dispatcher.Invoke(Apply);

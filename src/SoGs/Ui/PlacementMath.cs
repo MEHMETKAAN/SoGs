@@ -45,6 +45,32 @@ public static class PlacementMath
         return new Point(x, y);
     }
 
+    public static Rect SelectWorkAreaForPoint(IReadOnlyList<MonitorArea> monitors, Point cursorDips)
+    {
+        if (monitors.Count == 0) return new Rect(0, 0, 1920, 1040);
+        var hit = monitors.FirstOrDefault(m => m.WorkAreaDips.Contains(cursorDips));
+        if (hit is not null) return hit.WorkAreaDips;
+        var primary = monitors.FirstOrDefault(m => m.IsPrimary) ?? monitors[0];
+        return primary.WorkAreaDips;
+    }
+
+    public static Rect GetWorkAreaForCursor(double dpiScaleX = 1.0, double dpiScaleY = 1.0)
+    {
+        try
+        {
+            double sx = dpiScaleX > 0 ? dpiScaleX : 1.0;
+            double sy = dpiScaleY > 0 ? dpiScaleY : 1.0;
+            var pos = System.Windows.Forms.Cursor.Position;
+            var screen = System.Windows.Forms.Screen.FromPoint(pos);
+            var wa = screen.WorkingArea;
+            return new Rect(wa.Left / sx, wa.Top / sy, wa.Width / sx, wa.Height / sy);
+        }
+        catch
+        {
+            return SystemParameters.WorkArea;
+        }
+    }
+
     public static List<MonitorArea> GetCurrentMonitors(double dpiScaleX = 1.0, double dpiScaleY = 1.0)
     {
         var list = new List<MonitorArea>();

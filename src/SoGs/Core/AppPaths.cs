@@ -5,13 +5,15 @@ namespace SoGs.Core;
 
 public static class AppPaths
 {
-    public const string AppVersion = "1.2.0";
+    public const string AppVersion = "1.3.0";
     public const string RepoUrl = "https://github.com/MEHMETKAAN/SoGs";
     public const string ReleasesUrl = "https://github.com/MEHMETKAAN/SoGs/releases";
     public const string IssuesUrl = "https://github.com/MEHMETKAAN/SoGs/issues";
     public const string NewDeviceIssueUrl = "https://github.com/MEHMETKAAN/SoGs/issues/new?template=new-device.yml";
     public const string LatestReleaseApiUrl = "https://api.github.com/repos/MEHMETKAAN/SoGs/releases/latest";
     public const string RemoteCatalogUrl = "https://raw.githubusercontent.com/MEHMETKAAN/SoGs/main/devices.json";
+    public const string RemoteLocalesUrl = "https://raw.githubusercontent.com/MEHMETKAAN/SoGs/main/locales.json";
+    public const string RemoteThemesUrl = "https://raw.githubusercontent.com/MEHMETKAAN/SoGs/main/themes.json";
 
     // Optional secondary contact email for users without a GitHub account (empty hides direct email links cleanly).
     public const string ContactEmail = "sogs.app@gmail.com";
@@ -37,9 +39,12 @@ public static class AppPaths
     public static string CacheFile => Path.Combine(DataDir, "cache.json");
     public static string HistoryFile => Path.Combine(DataDir, "history.json");
     public static string CatalogCacheFile => Path.Combine(DataDir, "devices.json");
+    public static string LocalesCacheFile => Path.Combine(DataDir, "locales.json");
+    public static string ThemesCacheFile => Path.Combine(DataDir, "themes.json");
     public static string LogFile => Path.Combine(DataDir, "sogs.log");
     public static string ReportsDir => Path.Combine(DataDir, "reports");
     public static string UpdatesDir => Path.Combine(DataDir, "updates");
+    public static string PendingUpdateFile => Path.Combine(UpdatesDir, "pending-update.json");
 
     public static void EnsureDir(string? path = null)
     {

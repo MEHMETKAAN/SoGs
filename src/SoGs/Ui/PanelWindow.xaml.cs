@@ -1,9 +1,11 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using SoGs.Core;
 
 namespace SoGs.Ui;
@@ -15,6 +17,7 @@ public partial class PanelWindow : Window
     private IReadOnlyList<MergedDevice> _devices = Array.Empty<MergedDevice>();
     private IReadOnlyList<OtherDeviceInfo> _otherDevices = Array.Empty<OtherDeviceInfo>();
     private UpdateReleaseInfo? _availableUpdate;
+    private bool _updateStaged;
     private bool _updateDismissed;
     private bool _othersExpanded;
     private DateTime? _lastReadUtc;
@@ -22,12 +25,18 @@ public partial class PanelWindow : Window
     private string? _pendingFocusRenameKey;
     private string? _justExpandedKey;
     private BlurUnderlay? _blur;
+    private IntPtr _hwnd;
     private bool _suppressDeactivate;
+    private bool _peekMode;
     private bool _tourMode;
     private string? _tourHighlight;
     private bool _isClosing;
     private int _animSeq;
+    private Rect _activeWorkArea = SystemParameters.WorkArea;
     private HashSet<string> _renderedKeys = new(StringComparer.OrdinalIgnoreCase);
+    private readonly DispatcherTimer _peekTimer = new() { Interval = TimeSpan.FromSeconds(4.8) };
+
+    public IntPtr WindowHandle => _hwnd;
 
     public event Action? RefreshRequested;
     public event Action? SettingsRequested;
@@ -44,20 +53,61 @@ public partial class PanelWindow : Window
         _historyProvider = historyProvider;
         InitializeComponent();
 
+        _peekTimer.Tick += (_, _) =>
+        {
+            _peekTimer.Stop();
+            if (_peekMode && IsVisible && !_isClosing && !IsMouseOver)
+                HideFlyout();
+        };
+
         SourceInitialized += (_, _) =>
         {
-            NativeWindow.ApplyToolWindowStyle(this, noActivate: false);
+            _hwnd = new WindowInteropHelper(this).Handle;
+            NativeWindow.ApplyToolWindowStyle(this, noActivate: _peekMode);
+            HwndSource.FromHwnd(_hwnd)?.AddHook((IntPtr _, int msg, IntPtr _, IntPtr _, ref bool handled) =>
+            {
+                if (msg == NativeWindow.WM_MOUSEACTIVATE && _peekMode)
+                {
+                    handled = true;
+                    return NativeWindow.MA_NOACTIVATE;
+                }
+                return IntPtr.Zero;
+            });
             _blur = BlurUnderlay.Attach(this);
             SyncChrome();
+        };
+        MouseEnter += (_, _) =>
+        {
+            if (_peekMode) _peekTimer.Stop();
+        };
+        MouseLeave += (_, _) =>
+        {
+            if (_peekMode && IsVisible && !_isClosing)
+            {
+                _peekTimer.Interval = TimeSpan.FromMilliseconds(1600);
+                _peekTimer.Start();
+            }
         };
         SizeChanged += (_, _) =>
         {
             if (IsVisible && !_isClosing) PositionBottomRight();
             _blur?.Sync();
         };
+        DpiChanged += (_, _) =>
+        {
+            if (IsVisible && !_isClosing)
+            {
+                var dpiNow = VisualTreeHelper.GetDpi(this);
+                _activeWorkArea = _tourMode
+                    ? SystemParameters.WorkArea
+                    : PlacementMath.GetWorkAreaForCursor(dpiNow.DpiScaleX, dpiNow.DpiScaleY);
+                PositionBottomRight();
+                SyncChrome();
+            }
+        };
         Deactivated += (_, _) =>
         {
-            if (!_suppressDeactivate && !_tourMode && IsVisible && !_isClosing)
+            if (!_suppressDeactivate && !_tourMode && !_peekMode && IsVisible && !_isClosing)
                 HideFlyout();
         };
         PreviewKeyDown += (_, e) =>
@@ -87,17 +137,24 @@ public partial class PanelWindow : Window
             Dispatcher.Invoke(RenderCards);
     }
 
-    public void SetAvailableUpdate(UpdateReleaseInfo? info)
+    public void SetAvailableUpdate(UpdateReleaseInfo? info, bool isStaged = false)
     {
         _availableUpdate = info;
+        _updateStaged = isStaged;
         if (info is not null) _updateDismissed = false;
         void Apply()
         {
             if (_availableUpdate is not null && !_updateDismissed && !_tourMode)
             {
-                UpdateBannerText.Text = L.F("update.bannerTitle", _availableUpdate.Version);
-                UpdateInstallBtn.Content = L.T("update.installBtn");
+                UpdateBannerText.Text = _updateStaged
+                    ? L.F("update.stagedReady", _availableUpdate.Version)
+                    : L.F("update.bannerTitle", _availableUpdate.Version);
+                UpdateInstallBtn.Content = _updateStaged
+                    ? L.T("update.applyNowBtn")
+                    : L.T("update.installBtn");
                 UpdateInstallBtn.IsEnabled = true;
+                UpdateInstallBtn.Visibility = Visibility.Visible;
+                UpdateDismissBtn.Visibility = Visibility.Visible;
                 UpdateBanner.Visibility = Visibility.Visible;
             }
             else
@@ -139,14 +196,20 @@ public partial class PanelWindow : Window
         }
     }
 
-    public void ShowFlyout(bool activateWindow = true)
+    public void ShowFlyout(bool activateWindow = true, bool peekNoActivate = false)
     {
         _animSeq++;
         _isClosing = false;
+        _peekMode = peekNoActivate;
+        _peekTimer.Stop();
 
         RefreshVisuals();
         RenderCards();
         UpdateLayout();
+        var dpiInit = VisualTreeHelper.GetDpi(this);
+        _activeWorkArea = _tourMode
+            ? SystemParameters.WorkArea
+            : PlacementMath.GetWorkAreaForCursor(dpiInit.DpiScaleX, dpiInit.DpiScaleY);
         PositionBottomRight();
 
         BeginAnimation(OpacityProperty, null);
@@ -159,8 +222,16 @@ public partial class PanelWindow : Window
         ShellScale.ScaleX = 0.965;
         ShellScale.ScaleY = 0.965;
 
+        bool shouldActivate = activateWindow && !peekNoActivate;
+        ShowActivated = shouldActivate;
+        NativeWindow.SetNoActivate(this, !shouldActivate);
+
         if (!IsVisible) Show();
-        if (activateWindow) Activate();
+        if (shouldActivate)
+            Activate();
+        else
+            NativeWindow.EnsureTopMostNoActivate(this);
+
         PositionBottomRight();
         NativeWindow.ApplyDwmChrome(this, ThemeEngine.IsDark, ThemeEngine.CurrentSurface);
 
@@ -178,6 +249,12 @@ public partial class PanelWindow : Window
         ShellScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.965, 1.0, TimeSpan.FromMilliseconds(250)) { EasingFunction = quintOut });
         ShellScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.965, 1.0, TimeSpan.FromMilliseconds(250)) { EasingFunction = quintOut });
 
+        if (_peekMode)
+        {
+            _peekTimer.Interval = TimeSpan.FromSeconds(4.8);
+            _peekTimer.Start();
+        }
+
         if (!_tourMode)
             PanelShown?.Invoke();
     }
@@ -185,6 +262,7 @@ public partial class PanelWindow : Window
     public void HideFlyout()
     {
         _suppressDeactivate = false;
+        _peekTimer.Stop();
         if (!IsVisible || _isClosing) return;
 
         _isClosing = true;
@@ -206,6 +284,7 @@ public partial class PanelWindow : Window
         {
             if (seq != _animSeq || !_isClosing) return;
             _isClosing = false;
+            _peekMode = false;
             _blur?.HideImmediate();
             Hide();
             Opacity = 1;
@@ -226,11 +305,41 @@ public partial class PanelWindow : Window
         else ShowFlyout();
     }
 
+    public void ToggleFromHotkey(FullscreenKind fs)
+    {
+        if (IsVisible && !_isClosing)
+        {
+            HideFlyout();
+            return;
+        }
+
+        switch (FullscreenPolicy.ResolveHotkey(fs))
+        {
+            case HotkeyAction.Ignore:
+                return;
+            case HotkeyAction.PeekNoActivate:
+                ShowFlyout(activateWindow: false, peekNoActivate: true);
+                break;
+            default:
+                ShowFlyout(activateWindow: true, peekNoActivate: false);
+                break;
+        }
+    }
+
     public void RefreshVisuals()
     {
         LogoSlot.Content = Logos.Create(_settings.Logo, 20, ThemeEngine.AccentColor);
         RefreshBtn.ToolTip = L.T("tooltip.refresh");
         SettingsBtn.ToolTip = L.T("tooltip.settings");
+        if (_availableUpdate is not null && !_updateDismissed && !_tourMode && UpdateInstallBtn.IsEnabled)
+        {
+            UpdateBannerText.Text = _updateStaged
+                ? L.F("update.stagedReady", _availableUpdate.Version)
+                : L.F("update.bannerTitle", _availableUpdate.Version);
+            UpdateInstallBtn.Content = _updateStaged
+                ? L.T("update.applyNowBtn")
+                : L.T("update.installBtn");
+        }
         SyncChrome();
         ApplyTourHighlightChrome();
         RenderCards();
@@ -274,7 +383,9 @@ public partial class PanelWindow : Window
 
     private void PositionBottomRight()
     {
-        var wa = SystemParameters.WorkArea;
+        var wa = (_activeWorkArea.Width > 50 && _activeWorkArea.Height > 50)
+            ? _activeWorkArea
+            : SystemParameters.WorkArea;
         double h = ActualHeight > 20 ? ActualHeight : 320;
         double w = ActualWidth > 20 ? ActualWidth : Width;
         var pt = PlacementMath.PlaceFlyout(wa, w, h, margin: 12);

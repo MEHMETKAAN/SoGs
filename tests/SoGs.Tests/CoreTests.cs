@@ -29,6 +29,7 @@ public static class CoreTests
         Assert.Equal("widget", s.NotifyPlace);
         Assert.True(s.NotifyFullCharge);
         Assert.True(s.NotifySound);
+        Assert.Equal(70, s.NotifySoundVolume);
         Assert.False(s.WidgetEnabled);
         Assert.Equal("right", s.WidgetSide);
         Assert.False(s.WidgetAutoHide);
@@ -37,6 +38,7 @@ public static class CoreTests
         Assert.Equal("Ctrl+Alt+B", s.PanelHotkey);
         Assert.True(s.AutoCheckUpdates);
         Assert.True(s.AutoSyncCatalog);
+        Assert.False(s.AutoStageUpdates);
     }
 
     [Fact]

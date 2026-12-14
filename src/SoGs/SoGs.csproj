@@ -14,7 +14,11 @@
     <AssemblyName>SoGs</AssemblyName>
     <RootNamespace>SoGs</RootNamespace>
     <Product>SoG's</Product>
-    <Version>1.2.0</Version>
+    <Authors>MEHMETKAAN</Authors>
+    <Company>MEHMETKAAN</Company>
+    <Copyright>Copyright (C) 2026 MEHMETKAAN</Copyright>
+    <Description>Native Windows 10/11 wireless peripheral battery monitor</Description>
+    <Version>1.3.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <StartupObject>SoGs.Program</StartupObject>
@@ -42,6 +46,8 @@
     <Resource Include="Assets\original-bolt.png" />
     <Resource Include="Assets\app.ico" />
     <EmbeddedResource Include="..\..\devices.json" LogicalName="SoGs.devices.json" />
+    <EmbeddedResource Include="..\..\locales.json" LogicalName="SoGs.locales.json" />
+    <EmbeddedResource Include="..\..\themes.json" LogicalName="SoGs.themes.json" />
   </ItemGroup>
 
   <ItemGroup>

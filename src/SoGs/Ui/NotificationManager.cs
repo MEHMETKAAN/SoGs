@@ -67,15 +67,10 @@ public sealed class NotificationManager
             currentlyConnected[d.CanonicalKey] = (d.DisplayName, d.Kind, d.Reading.Percent);
         }
 
-        if (string.Equals(_settings.NotifyPlace, "off", StringComparison.OrdinalIgnoreCase))
-        {
-            // Keep connection tracking fresh even while notifications are muted so re-enabling doesn't spam stale connects.
-            SyncConnectedMeta(currentlyConnected);
-            return;
-        }
+        bool connectAlertsEnabled = !string.Equals(_settings.NotifyPlace, "off", StringComparison.OrdinalIgnoreCase);
 
         // Detect newly disconnected devices (present in previous tick, gone now, and not explicitly hidden).
-        if (!isInitialSnapshot && _settings.NotifyConnectDisconnect)
+        if (!isInitialSnapshot && connectAlertsEnabled && _settings.NotifyConnectDisconnect)
         {
             foreach (var (key, prev) in _connectedMeta)
             {
@@ -155,7 +150,7 @@ public sealed class NotificationManager
             }
 
             // 3. Newly connected device notice.
-            if (_settings.NotifyConnectDisconnect && newlyConnected && d.Reading.HasLevel)
+            if (connectAlertsEnabled && _settings.NotifyConnectDisconnect && newlyConnected && d.Reading.HasLevel)
             {
                 string levelText = d.Reading.Percent.HasValue
                     ? L.FormatPercent(d.Reading.Percent.Value)

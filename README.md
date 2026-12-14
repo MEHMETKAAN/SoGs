@@ -18,7 +18,7 @@
   <a href="https://github.com/MEHMETKAAN/SoGs/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/MEHMETKAAN/SoGs/ci.yml?branch=main&style=for-the-badge&label=CI&labelColor=161311" alt="CI"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=for-the-badge&labelColor=161311" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/NuGet-0%20Paket-34D399?style=for-the-badge&labelColor=161311" alt="0 NuGet">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/Lisans-MIT-94A3B8?style=for-the-badge&labelColor=161311" alt="MIT"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/Lisans-GPL--3.0-94A3B8?style=for-the-badge&labelColor=161311" alt="GPL-3.0"></a>
 </p>
 
 <p align="center">
@@ -49,11 +49,11 @@ En güncel sürümü [Releases](https://github.com/MEHMETKAAN/SoGs/releases/late
 
 | Sürüm | Boyut | Kurulum Gereksinimi | Hangisini Seçmeliyim? | İndir |
 | :--- | :---: | :--- | :--- | :---: |
-| **Portable** *(Önerilen)* | ~64 MB | Gerekmez | İndir, arşivden çıkar, çalıştır. Başka hiçbir şey kurmana gerek kalmaz. | [**İndir (.zip)**](https://github.com/MEHMETKAAN/SoGs/releases/latest/download/SoGs-v1.2.0-Portable.zip) |
-| **Lightweight** | ~25 MB | [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0) | Bilgisayarında .NET 8 zaten kuruluysa en küçük tek dosya sürümü. | [**İndir (.exe)**](https://github.com/MEHMETKAAN/SoGs/releases/latest/download/SoGs-v1.2.0-Lightweight.exe) |
+| **Portable** *(Önerilen)* | ~64 MB | Gerekmez | İndir, arşivden çıkar, çalıştır. Başka hiçbir şey kurmana gerek kalmaz. | [**İndir (.zip)**](https://github.com/MEHMETKAAN/SoGs/releases/latest/download/SoGs-v1.3.0-Portable.zip) |
+| **Lightweight** | ~25 MB | [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0) | Bilgisayarında .NET 8 zaten kuruluysa en küçük tek dosya sürümü. | [**İndir (.exe)**](https://github.com/MEHMETKAAN/SoGs/releases/latest/download/SoGs-v1.3.0-Lightweight.exe) |
 
 > [!NOTE]
-> **Windows SmartScreen uyarısı çıkarsa:** SoG's henüz kod imza sertifikasına sahip değil *(SignPath Foundation açık kaynak imza başvurusu planlanıyor)*. Windows *"kişisel bilgisayarınızı korudu"* ekranını gösterirse **Ek bilgi > Yine de çalıştır** diyerek açabilirsin. Tüm sürümler GitHub Actions üzerinde açık kaynak koddan üretilir ve `SHA256SUMS` dosyasıyla doğrulanabilir.
+> **Windows SmartScreen uyarısı çıkarsa:** SoG's henüz kod imza sertifikasına sahip değil *(SignPath Foundation açık kaynak imza başvurusu inceleme aşamasında)*. Windows *"kişisel bilgisayarınızı korudu"* ekranını gösterirse **Ek bilgi > Yine de çalıştır** diyerek açabilirsin. Tüm sürümler GitHub Actions üzerinde açık kaynak koddan üretilir ve `SHA256SUMS` dosyasıyla doğrulanabilir.
 
 <br>
 
@@ -74,11 +74,11 @@ En güncel sürümü [Releases](https://github.com/MEHMETKAAN/SoGs/releases/late
   <tr>
     <td width="50%" valign="top">
       <strong>Oyunlarda yoluna çıkmaz</strong><br>
-      İstersen ekranın sol veya sağ kenarına ince bir widget yerleştirebilirsin. Tam ekran oyuna girdiğinde kendiliğinden gizlenir, oyundan çıkınca geri gelir.
+      Tam ekran oyunlarda görsel bildirimler ve kenar widget'ı gizlenir, kısayol oyunu aşağı atmaz. Düşük pil sesi ise kulaklıktan çalmaya devam eder; böylece oyunun bölünmeden şarjının azaldığını hemen anlarsın.
     </td>
     <td width="50%" valign="top">
       <strong>Güncellemeler sessiz ve güvenli</strong><br>
-      Yeni cihaz modelleri <code>devices.json</code> kataloğundan arka planda güncellenir, yeni <code>.exe</code> indirmen gerekmez. Uygulama güncellemeleri kurulmadan önce SHA-256 ile doğrulanır.
+      Yeni cihazlar (<code>devices.json</code>), diller (<code>locales.json</code>) ve temalar (<code>themes.json</code>) yeni <code>.exe</code> indirmeden arka planda güncellenir. İstersen uygulama güncellemeleri de arka planda SHA-256 ile doğrulanıp sonraki açılışta sessizce kurulur.
     </td>
   </tr>
   <tr>
@@ -155,12 +155,13 @@ Kendi 2.4 GHz USB alıcısıyla çalışan bir cihazın henüz görünmüyorsa:
 <a id="gizlilik"></a>
 ## Gizlilik ve internet kullanımı
 
-SoG's seni izlemez, analiz toplamaz, üçüncü parti sunuculara bağlanmaz. **Ayarlar > Genel > Güncellemeler** açıkken yalnızca bu GitHub deposundaki iki adrese HTTPS üzerinden erişir:
+SoG's seni izlemez, analiz toplamaz, üçüncü parti sunuculara bağlanmaz. **Ayarlar > Genel > Güncellemeler** açıkken yalnızca bu GitHub deposundaki adreslere HTTPS üzerinden erişir:
 
 | Adres | Ne için kullanılır? | Gönderilen veri |
 | :--- | :--- | :--- |
-| `api.github.com/repos/MEHMETKAAN/SoGs/releases/latest` | Yeni sürüm kontrolü ve `SHA256SUMS` doğrulamalı güncelleme | Yalnızca uygulama sürüm başlığı (`SoGs/1.2.0`) |
+| `api.github.com/repos/MEHMETKAAN/SoGs/releases/latest` | Yeni sürüm kontrolü ve `SHA256SUMS` doğrulamalı güncelleme | Yalnızca uygulama sürüm başlığı (`SoGs/1.3.0`) |
 | `raw.githubusercontent.com/MEHMETKAAN/SoGs/main/devices.json` | Yeni eklenen cihaz modellerini sessizce eşitleme | Hiçbir veri gönderilmez |
+| `raw.githubusercontent.com/MEHMETKAAN/SoGs/main/locales.json` & `themes.json` | Yeni dil çevirilerini ve renk temalarını sessizce eşitleme | Hiçbir veri gönderilmez |
 
 - **Tamamen çevrimdışı mod:** Ayarlar'daki güncelleme anahtarını kapattığında uygulama tek bir ağ isteği bile yapmaz.
 - **Güvenli donanım erişimi:** Sistem klavyesi ve faresi HID koleksiyonları (`0x0001/0x0002`, `0x0001/0x0006`, `0x0001/0x0007`) asla açılmaz. Aktif USB sorgusu gereken markalarda ilk kez senden açık onay istenir.
@@ -210,7 +211,7 @@ Gereksinim: **.NET 8 SDK (Windows x64)**
 # Projeyi derle
 dotnet build SoGs.sln -c Release
 
-# 74 birim testini çalıştır (0 harici paket)
+# 84 birim testini çalıştır (0 harici paket)
 dotnet run --project tests\SoGs.Tests\SoGs.Tests.csproj -c Release
 
 # Portable.zip, Lightweight.exe ve SHA256SUMS paketlerini üret
@@ -227,5 +228,9 @@ Katkı kuralları için [CONTRIBUTING.md](CONTRIBUTING.md) dosyasına bakabilirs
   <a href="SECURITY.md">Güvenlik</a> &nbsp;·&nbsp;
   <a href="THIRD-PARTY-NOTICES.md">Açık Kaynak Bildirimleri</a> &nbsp;·&nbsp;
   <a href="https://github.com/MEHMETKAAN/SoGs/issues">Sorun / Cihaz Bildir</a> &nbsp;·&nbsp;
-  <a href="LICENSE">MIT Lisansı</a>
+  <a href="LICENSE">GPL-3.0 Lisansı</a>
+</p>
+
+<p align="center">
+  <sub>Copyright © 2026 MEHMETKAAN · GNU General Public License v3.0 altında açık kaynaklıdır.</sub>
 </p>

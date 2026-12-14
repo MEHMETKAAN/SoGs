@@ -7,21 +7,61 @@ namespace SoGs.Ui;
 
 public enum SurfaceMode { Glass, System, Solid }
 
-public sealed record ThemePreset(string Id, string Hex, string GlowHex, string NameKey, string DescKey, string DarkGlassHex);
+public sealed record ThemePreset(
+    string Id,
+    string Hex,
+    string GlowHex,
+    string NameKey,
+    string DescKey,
+    string DarkGlassHex,
+    ThemeCatalogEntry? Source = null)
+{
+    public string ResolveName(string? lang = null)
+    {
+        if (Source is not null) return Source.ResolveName(lang);
+        string text = L.T(NameKey);
+        return string.Equals(text, NameKey, StringComparison.Ordinal) ? Id : text;
+    }
+
+    public string ResolveDescription(string? lang = null)
+    {
+        if (Source is not null) return Source.ResolveDescription(lang);
+        string text = L.T(DescKey);
+        return string.Equals(text, DescKey, StringComparison.Ordinal) ? string.Empty : text;
+    }
+}
 
 public static class ThemeEngine
 {
-    public static readonly IReadOnlyList<ThemePreset> Presets = new[]
+    private static readonly ThemePreset FallbackOlympus = new(
+        "olympus", "#F5BE41", "#E87E2A", "theme.olympus.name", "theme.olympus.desc", "#16110D");
+
+    private static readonly object PresetLock = new();
+    private static IReadOnlyList<ThemePreset>? _presets;
+
+    static ThemeEngine()
     {
-        new ThemePreset("olympus",  "#F5BE41", "#E87E2A", "theme.olympus.name",  "theme.olympus.desc",  "#16110D"),
-        new ThemePreset("amethyst", "#B366FF", "#7C3AED", "theme.amethyst.name", "theme.amethyst.desc", "#120D1A"),
-        new ThemePreset("cyan",     "#38BDF8", "#0284C7", "theme.cyan.name",     "theme.cyan.desc",     "#0C121A"),
-        new ThemePreset("emerald",  "#34D399", "#059669", "theme.emerald.name",  "theme.emerald.desc",  "#0C1612"),
-        new ThemePreset("solar",    "#FF7A2F", "#DC2626", "theme.solar.name",    "theme.solar.desc",    "#180F0D"),
-        new ThemePreset("coral",    "#FB7185", "#E11D48", "theme.coral.name",    "theme.coral.desc",    "#180D12"),
-        new ThemePreset("cobalt",   "#60A5FA", "#3B82F6", "theme.cobalt.name",   "theme.cobalt.desc",   "#0D111B"),
-        new ThemePreset("amber",    "#FFC21F", "#D97706", "theme.amber.name",    "theme.amber.desc",    "#141210"),
-    };
+        ThemeCatalog.Reloaded += _ =>
+        {
+            lock (PresetLock) _presets = null;
+        };
+    }
+
+    public static IReadOnlyList<ThemePreset> Presets
+    {
+        get
+        {
+            lock (PresetLock)
+            {
+                if (_presets is not null) return _presets;
+                var list = ThemeCatalog.Current.Themes
+                    .Select(t => new ThemePreset(t.Id, t.Hex, t.GlowHex, t.NameKey, t.DescKey, t.DarkGlassHex, t))
+                    .ToArray();
+                _presets = list.Length > 0 ? list : new[] { FallbackOlympus };
+                return _presets;
+            }
+        }
+    }
 
     public static SurfaceMode CurrentSurface { get; private set; } = SurfaceMode.Glass;
     public static bool IsDark { get; private set; } = true;

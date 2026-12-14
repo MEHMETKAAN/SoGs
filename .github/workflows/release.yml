@@ -12,6 +12,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   publish-release:
@@ -50,6 +52,13 @@ jobs:
         env:
           REL_VERSION: ${{ steps.ver.outputs.version }}
         run: powershell -ExecutionPolicy Bypass -File tools/publish.ps1 -Version $env:REL_VERSION
+
+      - name: Generate GitHub Build Provenance Attestation
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/release/SoGs-v${{ steps.ver.outputs.version }}-Portable.zip
+            dist/release/SoGs-v${{ steps.ver.outputs.version }}-Lightweight.exe
 
       - name: Create or update GitHub Release
         env:

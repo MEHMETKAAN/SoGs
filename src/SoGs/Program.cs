@@ -36,6 +36,9 @@ internal static class Program
             return 0;
         }
 
+        if (!demo && UpdateService.TryApplyPendingUpdateOnStartup())
+            return 0;
+
         var app = new App();
         app.InitializeComponent();
         app.Configure(demoMode: demo, pipeName: pipeName);

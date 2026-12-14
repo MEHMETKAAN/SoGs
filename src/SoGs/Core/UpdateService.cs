@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace SoGs.Core;
 
@@ -16,9 +17,23 @@ public sealed record UpdateReleaseInfo(
     long AssetSizeBytes,
     string? ChecksumsUrl);
 
+public sealed record CatalogSyncResult(
+    bool DevicesChanged,
+    bool LocalesChanged,
+    bool ThemesChanged)
+{
+    public bool AnyChanged => DevicesChanged || LocalesChanged || ThemesChanged;
+}
+
+public sealed record PendingUpdateRecord(
+    [property: JsonPropertyName("version")] string Version,
+    [property: JsonPropertyName("stagedExePath")] string StagedExePath,
+    [property: JsonPropertyName("sha256")] string Sha256,
+    [property: JsonPropertyName("stagedUtc")] DateTime StagedUtc);
+
 /// <summary>
-/// Zero-dependency GitHub Releases updater & silent devices.json catalog synchronizer.
-/// Connects strictly to MEHMETKAAN/SoGs on GitHub, verifies SHA-256 against SHA256SUMS before installing,
+/// Zero-dependency GitHub Releases updater & silent catalog synchronizer (devices.json, locales.json, themes.json).
+/// Connects strictly to MEHMETKAAN/SoGs on GitHub, verifies SHA-256 against SHA256SUMS before staging or installing,
 /// and never runs if the user disables automatic checks in Settings.
 /// </summary>
 public static class UpdateService
@@ -231,6 +246,255 @@ public static class UpdateService
             Log.Error("UpdateService.SyncCatalog", ex);
             return false;
         }
+    }
+
+    public static async Task<bool> SyncLocalesAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            if (!IsAllowedHost(AppPaths.RemoteLocalesUrl)) return false;
+            using var resp = await Http.GetAsync(AppPaths.RemoteLocalesUrl, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) return false;
+            string json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            if (!L.TryParseAndValidate(json, out var parsed, out var err) || parsed is null)
+            {
+                Log.Write($"Locales sync rejected: {err}");
+                return false;
+            }
+            if (parsed.CatalogVersion <= L.CatalogVersion)
+                return false;
+
+            AppPaths.WriteAtomic(AppPaths.LocalesCacheFile, json);
+            bool changed = L.ReloadFromDisk();
+            Log.Write($"Locales synced silently to v{parsed.CatalogVersion} ({parsed.Languages.Count} languages).");
+            return changed;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("UpdateService.SyncLocales", ex);
+            return false;
+        }
+    }
+
+    public static async Task<bool> SyncThemesAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            if (!IsAllowedHost(AppPaths.RemoteThemesUrl)) return false;
+            using var resp = await Http.GetAsync(AppPaths.RemoteThemesUrl, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) return false;
+            string json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            if (!ThemeCatalog.TryParseAndValidate(json, out var parsed, out var err) || parsed is null)
+            {
+                Log.Write($"Themes sync rejected: {err}");
+                return false;
+            }
+            if (parsed.CatalogVersion <= ThemeCatalog.Current.CatalogVersion)
+                return false;
+
+            AppPaths.WriteAtomic(AppPaths.ThemesCacheFile, json);
+            bool changed = ThemeCatalog.ReloadFromDisk();
+            Log.Write($"Themes synced silently to v{parsed.CatalogVersion} ({parsed.Themes.Count} themes).");
+            return changed;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("UpdateService.SyncThemes", ex);
+            return false;
+        }
+    }
+
+    public static async Task<CatalogSyncResult> SyncAllCatalogsAsync(CancellationToken ct = default)
+    {
+        var devTask = SyncCatalogAsync(ct);
+        var locTask = SyncLocalesAsync(ct);
+        var thmTask = SyncThemesAsync(ct);
+        await Task.WhenAll(devTask, locTask, thmTask).ConfigureAwait(false);
+        return new CatalogSyncResult(devTask.Result, locTask.Result, thmTask.Result);
+    }
+
+    internal static string ComputeFileSha256(string filePath)
+    {
+        using var fs = File.OpenRead(filePath);
+        return Convert.ToHexString(SHA256.HashData(fs));
+    }
+
+    internal static PendingUpdateRecord? ReadPendingUpdate(string? pendingFilePath = null)
+    {
+        string path = pendingFilePath ?? AppPaths.PendingUpdateFile;
+        try
+        {
+            if (!File.Exists(path)) return null;
+            var rec = JsonSerializer.Deserialize<PendingUpdateRecord>(File.ReadAllText(path));
+            if (rec is null
+                || string.IsNullOrWhiteSpace(rec.Version)
+                || string.IsNullOrWhiteSpace(rec.StagedExePath)
+                || string.IsNullOrWhiteSpace(rec.Sha256)
+                || rec.Sha256.Length != 64
+                || !rec.Sha256.All(Uri.IsHexDigit))
+            {
+                return null;
+            }
+            return rec;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("UpdateService.ReadPending", ex);
+            return null;
+        }
+    }
+
+    internal static void WritePendingUpdate(PendingUpdateRecord record, string? pendingFilePath = null)
+    {
+        string path = pendingFilePath ?? AppPaths.PendingUpdateFile;
+        string json = JsonSerializer.Serialize(record, new JsonSerializerOptions { WriteIndented = true });
+        AppPaths.WriteAtomic(path, json);
+    }
+
+    public static void ClearPendingUpdate(string? pendingFilePath = null, bool deleteStagedFile = false)
+    {
+        string path = pendingFilePath ?? AppPaths.PendingUpdateFile;
+        try
+        {
+            if (deleteStagedFile)
+            {
+                var rec = ReadPendingUpdate(path);
+                if (rec is not null && IsInsideDirectory(rec.StagedExePath, Path.GetDirectoryName(path) ?? AppPaths.UpdatesDir))
+                {
+                    try { if (File.Exists(rec.StagedExePath)) File.Delete(rec.StagedExePath); } catch { }
+                }
+            }
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch { }
+    }
+
+    private static bool IsInsideDirectory(string filePath, string dirPath)
+    {
+        try
+        {
+            string fullFile = Path.GetFullPath(filePath);
+            string fullDir = Path.GetFullPath(dirPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                             + Path.DirectorySeparatorChar;
+            return fullFile.StartsWith(fullDir, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static string? GetReadyStagedExeIfMatches(UpdateReleaseInfo info, string? pendingFilePath = null)
+    {
+        string path = pendingFilePath ?? AppPaths.PendingUpdateFile;
+        var rec = ReadPendingUpdate(path);
+        if (rec is null) return null;
+        if (!string.Equals(rec.Version, info.Version, StringComparison.OrdinalIgnoreCase)) return null;
+        string expectedDir = Path.GetDirectoryName(path) ?? AppPaths.UpdatesDir;
+        if (!IsInsideDirectory(rec.StagedExePath, expectedDir) || !File.Exists(rec.StagedExePath)) return null;
+        try
+        {
+            string actual = ComputeFileSha256(rec.StagedExePath);
+            if (!string.Equals(actual, rec.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                ClearPendingUpdate(path, deleteStagedFile: true);
+                return null;
+            }
+            return rec.StagedExePath;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static async Task<(bool Ok, string? StagedExePath, string? ErrorMessage)> StageUpdateForNextLaunchAsync(
+        UpdateReleaseInfo info,
+        CancellationToken ct = default)
+    {
+        string? existing = GetReadyStagedExeIfMatches(info);
+        if (!string.IsNullOrEmpty(existing))
+            return (true, existing, null);
+
+        var (ok, stagedExe, err) = await DownloadAndVerifyUpdateAsync(info, progress: null, ct).ConfigureAwait(false);
+        if (!ok || string.IsNullOrEmpty(stagedExe))
+            return (false, null, err);
+
+        try
+        {
+            string exeSha = ComputeFileSha256(stagedExe);
+            WritePendingUpdate(new PendingUpdateRecord(info.Version, stagedExe, exeSha, DateTime.UtcNow));
+            Log.Write($"Staged v{info.Version} silently for next launch (SHA-256 verified).");
+            return (true, stagedExe, null);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("UpdateService.StageForNextLaunch", ex);
+            return (false, null, ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Called at the very start of app launch before creating windows.
+    /// If a previously staged update is newer and passes SHA-256 verification, clears the pending marker
+    /// (to avoid any restart loop) and launches the self-replace helper immediately.
+    /// </summary>
+    public static bool TryApplyPendingUpdateOnStartup(
+        string? pendingFilePath = null,
+        string? currentVersion = null,
+        Func<string, bool>? launcher = null)
+    {
+        string path = pendingFilePath ?? AppPaths.PendingUpdateFile;
+        var rec = ReadPendingUpdate(path);
+        if (rec is null)
+        {
+            // Clean up corrupt/unreadable marker if present.
+            if (File.Exists(path)) ClearPendingUpdate(path, deleteStagedFile: false);
+            return false;
+        }
+
+        string runningVer = currentVersion ?? AppPaths.AppVersion;
+        if (!IsNewerVersion(rec.Version, runningVer))
+        {
+            ClearPendingUpdate(path, deleteStagedFile: true);
+            return false;
+        }
+
+        string expectedDir = Path.GetDirectoryName(path) ?? AppPaths.UpdatesDir;
+        if (!IsInsideDirectory(rec.StagedExePath, expectedDir) || !File.Exists(rec.StagedExePath))
+        {
+            ClearPendingUpdate(path, deleteStagedFile: false);
+            return false;
+        }
+
+        try
+        {
+            string actual = ComputeFileSha256(rec.StagedExePath);
+            if (!string.Equals(actual, rec.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                Log.Write("Pending staged update failed SHA-256 check on startup; discarding.");
+                ClearPendingUpdate(path, deleteStagedFile: true);
+                return false;
+            }
+        }
+        catch
+        {
+            ClearPendingUpdate(path, deleteStagedFile: false);
+            return false;
+        }
+
+        // Remove marker before launching replacement script so a failed copy can never loop infinitely.
+        ClearPendingUpdate(path, deleteStagedFile: false);
+        Log.Write($"Applying staged update v{rec.Version} on startup.");
+        return (launcher ?? LaunchSelfReplaceAndRestart)(rec.StagedExePath);
     }
 
     public static async Task<(bool Ok, string? StagedExePath, string? ErrorMessage)> DownloadAndVerifyUpdateAsync(

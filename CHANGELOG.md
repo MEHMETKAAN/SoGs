@@ -1,5 +1,22 @@
 # Sürüm Geçmişi (Changelog)
 
+## v1.3.0 — Tam Ekran Oyun Koruması, Dinamik Dil/Tema Kataloğu & Sessiz Güncelleme Hazırlığı (2026-12-14)
+
+### Tam Ekran & Oyun Sıfır Rahatsızlık İyileştirmeleri
+- **Tam Ekran Oyunlarda Alt+Tab Yapmadan Düşük Pil Sesi:** Bir cihazın şarjı eşiğin altına düştüğünde tam ekran oyun veya video açıkken görsel pencere ya da Windows balonu açılmaz (oyun asla aşağı atılmaz), ancak belirgin çift vuruşlu düşük pil sesi kulaklıktan çalınır.
+- **Yeni Çift Vuruşlu Düşük Pil Sesi, Ses Düzeyi & Önizleme Şeridi:** `Sounds.cs` önbelleğe alınan `SoundPlayer` mimarisiyle yenilendi; düşük pil uyarısı oyun sesleri arasında hemen seçilebilen sıcak üçgen dalga çift vuruşlu melodiye geçti. **Ayarlar > Bildirimler** altına `%10–%100` ses düzeyi kaydırıcısı ve 4 sesin tamamını dinleyebileceğin kompakt şerit eklendi.
+- **Çoklu Monitör Panel Yerleşimi, Tepsi Kısayolları & Çökme Koruması:** Ana panel artık her zaman imlecin bulunduğu monitörün sağ altında açılır. Sistem tepsisi sağ tık menüsüne **Sessiz mod (Rahatsız etme)** ve dinamik **Güncelle / Yeniden başlat ve güncelle** satırı, tepsi simgesine ise **orta tıkla anında yenileme** eklendi. Küresel hata yakalayıcılar (`sogs.log`) ile uygulama kararlılığı güçlendirildi.
+- **GitHub Build Provenance Attestation (SLSA):** Release iş akışına GitHub'ın resmi kriptografik derleme kanıtı (`actions/attest-build-provenance`) eklendi.
+- **Kısayol (`Ctrl + Alt + B`) Artık Tam Ekran Oyunu Aşağı Atmaz:** Özel tam ekran DirectX/Vulkan oyunlarında (`QUNS_RUNNING_D3D_FULL_SCREEN`) kısayol güvenle yoksayılır; çerçevesiz tam ekran (Borderless) oyunlarda ise panel odak çalmadan (`WS_EX_NOACTIVATE` + `MA_NOACTIVATE`) kısa süreliğine üstte açılıp kendiliğinden kapanır.
+- **Gereksiz Windows Balon Sesinin Kaldırılması & Odak Koruması:** Windows bildirim balonları Win32 `NIIF_NOSOUND` ile sessize alınarak SoG's sesleriyle üst üste binmesi tamamen engellendi. Kalıcı kenar widget'ı kapalıyken bile bildirim yeri *"Widget'ta"* seçiliyse koyu temalı geçici kenar bildirimi odak çalmadan akıp kapanır; tam ekrana geçilirse aktif bildirim anında gizlenir.
+- **Anlık Tak/Çıkar Algılama & Gecikmesiz Bildirimler:** Yeni `DeviceWatcher` (`RegisterDeviceNotification` HID + USB + PnP `WS_POPUP`), iki aşamalı bağlantı oturma taraması (`0.65 sn` + `2.2 sn`), 3 saniyelik `NoData` otomatik doğrulaması ve 15 saniyelik radyosuz Bluetooth PnP güncellemesi ile gecikmiş bildirimler giderildi.
+- **Sadeleştirilmiş Güncellemeler Kartı & 4 Ses Önizlemesi:** **Güncellemeleri şimdi denetle** düğmesi **Ayarlar > Genel** içine taşındı; **Uyarı sesleri** altına 4 sesin tamamını dinleyebileceğin kompakt şerit eklendi.
+
+### Sessiz Dinamik Kataloglar & Arka Plan Güncelleme Hazırlığı
+- **Veri Tabanlı `locales.json` ve `themes.json`:** Tıpkı `devices.json` gibi çeviriler, topluluk dilleri ve renk temaları artık GitHub'dan arka planda sessizce güncellenir; yeni `.exe` indirmeye gerek kalmaz. Uygulama içi gömülü yedekler sayesinde tamamen çevrimdışı da çalışır.
+- **İsteğe Bağlı Arka Plan Güncelleme İndirme (*Sonraki açılışta sessizce kur*):** Mevcut `Yeni sürüm → [Güncelle]` şeridinin yanına Ayarlar'a isteğe bağlı *"Yeni sürümleri arka planda indir"* anahtarı eklendi. Açıkken yeni sürüm arka planda indirilip SHA-256 ile doğrulanır, oyun ya da çalışma bölünmeden bir sonraki açılışta sessizce uygulanır (veya panelden `[Şimdi uygula]` ile anında başlatılır).
+- **GPL-3.0 Lisansına Geçiş:** Uygulama lisansı masaüstü açık kaynak uygulamaları için en güçlü koruma standardı olan **GNU General Public License v3.0 (GPL-3.0)** olarak güncellendi.
+
 ## v1.2.0 — Otomatik Güncelleyici, Cihaz Kataloğu, Aerox 5 & Logitech Desteği (2026-12-13)
 
 ### Kritik Hata Düzeltmeleri

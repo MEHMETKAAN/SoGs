@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "catalogVersion": 1,
+  "updatedUtc": "2026-12-14T00:00:00Z",
+  "themes": [
+    {
+      "id": "olympus",
+      "hex": "#F5BE41",
+      "glowHex": "#E87E2A",
+      "darkGlassHex": "#16110D",
+      "names": {
+        "tr": "Olimpos Altını",
+        "en": "Olympus Gold"
+      },
+      "descriptions": {
+        "tr": "Sıcak altın ve kehribar",
+        "en": "Warm gold and amber"
+      }
+    },
+    {
+      "id": "amethyst",
+      "hex": "#B366FF",
+      "glowHex": "#7C3AED",
+      "darkGlassHex": "#120D1A",
+      "names": {
+        "tr": "Olimpos Moru",
+        "en": "Olympus Purple"
+      },
+      "descriptions": {
+        "tr": "Derin ametist ışıltısı",
+        "en": "Deep amethyst radiance"
+      }
+    },
+    {
+      "id": "cyan",
+      "hex": "#38BDF8",
+      "glowHex": "#0284C7",
+      "darkGlassHex": "#0C121A",
+      "names": {
+        "tr": "Buz Mavisi",
+        "en": "Ice Blue"
+      },
+      "descriptions": {
+        "tr": "Ferah buz mavisi",
+        "en": "Crisp frosted cyan"
+      }
+    },
+    {
+      "id": "emerald",
+      "hex": "#34D399",
+      "glowHex": "#059669",
+      "darkGlassHex": "#0C1612",
+      "names": {
+        "tr": "Zümrüt",
+        "en": "Emerald"
+      },
+      "descriptions": {
+        "tr": "Canlı zümrüt yeşili",
+        "en": "Vibrant emerald green"
+      }
+    },
+    {
+      "id": "solar",
+      "hex": "#FF7A2F",
+      "glowHex": "#DC2626",
+      "darkGlassHex": "#180F0D",
+      "names": {
+        "tr": "Bulut Ateşi",
+        "en": "Cloud Fire"
+      },
+      "descriptions": {
+        "tr": "Sıcak gün batımı tonu",
+        "en": "Warm sunset orange"
+      }
+    },
+    {
+      "id": "coral",
+      "hex": "#FB7185",
+      "glowHex": "#E11D48",
+      "darkGlassHex": "#180D12",
+      "names": {
+        "tr": "Kızıl Mercan",
+        "en": "Crimson Coral"
+      },
+      "descriptions": {
+        "tr": "Yumuşak mercan ve gül",
+        "en": "Soft coral and rose"
+      }
+    },
+    {
+      "id": "cobalt",
+      "hex": "#60A5FA",
+      "glowHex": "#3B82F6",
+      "darkGlassHex": "#0D111B",
+      "names": {
+        "tr": "Kraliyet Mavisi",
+        "en": "Royal Blue"
+      },
+      "descriptions": {
+        "tr": "Net elektrik mavisi",
+        "en": "Pure electric cobalt"
+      }
+    },
+    {
+      "id": "amber",
+      "hex": "#FFC21F",
+      "glowHex": "#D97706",
+      "darkGlassHex": "#141210",
+      "names": {
+        "tr": "Klasik Kehribar",
+        "en": "Classic Amber"
+      },
+      "descriptions": {
+        "tr": "Parlak saf kehribar",
+        "en": "Vibrant golden amber"
+      }
+    }
+  ]
+}

@@ -6,6 +6,7 @@
 
 ## Kontrol Listesi / Checklist
 - [ ] `dotnet run --project tests/SoGs.Tests/SoGs.Tests.csproj -c Release` tüm testlerle geçti
-- [ ] `src/` içinde yeni 3. parti NuGet paketi eklenmedi
-- [ ] `devices.json` değiştiyse `catalogVersion` artırıldı
-- [ ] Yeni kullanıcı metinleri hem Türkçe hem İngilizce (`Localization.cs`) eklendi
+- [ ] `src/` ve `tests/` içinde yeni 3. parti NuGet paketi eklenmedi
+- [ ] `devices.json`, `locales.json` veya `themes.json` değiştiyse ilgili `catalogVersion` artırıldı
+- [ ] Yeni kullanıcı metinleri hem Türkçe hem İngilizce (`locales.json`) eklendi
+- [ ] Katkımın projenin GNU GPL-3.0 lisansı altında yayınlanacağını onaylıyorum

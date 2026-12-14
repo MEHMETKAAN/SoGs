@@ -18,7 +18,7 @@
   <a href="https://github.com/MEHMETKAAN/SoGs/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/MEHMETKAAN/SoGs/ci.yml?branch=main&style=for-the-badge&label=CI&labelColor=161311" alt="CI Status"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=for-the-badge&labelColor=161311" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/NuGet-0%20Packages-34D399?style=for-the-badge&labelColor=161311" alt="0 NuGet">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-94A3B8?style=for-the-badge&labelColor=161311" alt="MIT License"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-94A3B8?style=for-the-badge&labelColor=161311" alt="GPL-3.0 License"></a>
 </p>
 
 <p align="center">
@@ -49,11 +49,11 @@ Grab the latest build from [Releases](https://github.com/MEHMETKAAN/SoGs/release
 
 | Edition | Size | Requirement | Best For | Download |
 | :--- | :---: | :--- | :--- | :---: |
-| **Portable** *(Recommended)* | ~64 MB | None | Extract and run `SoGs.exe` directly. No installer or runtime needed. | [**Download (.zip)**](https://github.com/MEHMETKAAN/SoGs/releases/latest/download/SoGs-v1.2.0-Portable.zip) |
-| **Lightweight** | ~25 MB | [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0) | Smallest single executable if .NET 8 is already installed. | [**Download (.exe)**](https://github.com/MEHMETKAAN/SoGs/releases/latest/download/SoGs-v1.2.0-Lightweight.exe) |
+| **Portable** *(Recommended)* | ~64 MB | None | Extract and run `SoGs.exe` directly. No installer or runtime needed. | [**Download (.zip)**](https://github.com/MEHMETKAAN/SoGs/releases/latest/download/SoGs-v1.3.0-Portable.zip) |
+| **Lightweight** | ~25 MB | [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0) | Smallest single executable if .NET 8 is already installed. | [**Download (.exe)**](https://github.com/MEHMETKAAN/SoGs/releases/latest/download/SoGs-v1.3.0-Lightweight.exe) |
 
 > [!NOTE]
-> **Windows SmartScreen notice:** SoG's is not code-signed yet *(a SignPath Foundation open-source code signing application is planned)*. If Windows shows *"Windows protected your PC"*, click **More info > Run anyway**. Every release is built from public source via GitHub Actions and ships with `SHA256SUMS` hashes.
+> **Windows SmartScreen notice:** SoG's is not code-signed yet *(SignPath Foundation open-source code signing application under review)*. If Windows shows *"Windows protected your PC"*, click **More info > Run anyway**. Every release is built from public source via GitHub Actions and ships with `SHA256SUMS` hashes.
 
 <br>
 
@@ -74,11 +74,11 @@ Grab the latest build from [Releases](https://github.com/MEHMETKAAN/SoGs/release
   <tr>
     <td width="50%" valign="top">
       <strong>Stays out of fullscreen games</strong><br>
-      Pin an optional slim widget to the left or right edge of your screen. It hides automatically the moment a fullscreen game launches.
+      Visual popups and the edge widget hide in fullscreen games and the shortcut never Alt-Tabs you out. Low-battery audio still plays into your headset so you know when to plug in mid-match.
     </td>
     <td width="50%" valign="top">
-      <strong>Silent catalog &amp; verified updates</strong><br>
-      Newly added devices sync quietly from <code>devices.json</code> without downloading a new binary. App updates are verified against <code>SHA256SUMS</code> before replacing the executable.
+      <strong>Silent catalogs &amp; verified updates</strong><br>
+      New devices (<code>devices.json</code>), languages (<code>locales.json</code>), and themes (<code>themes.json</code>) sync quietly without downloading a new binary. Optional background staging verifies app updates with SHA-256 and installs them on next launch.
     </td>
   </tr>
   <tr>
@@ -155,12 +155,13 @@ If you have a proprietary 2.4 GHz wireless device that does not appear yet:
 <a id="privacy"></a>
 ## Privacy and network access
 
-SoG's collects no telemetry, analytics, or personal data, and never contacts third-party servers. When **Settings > General > Updates** is enabled, it connects over HTTPS to only two URLs belonging to this repository:
+SoG's collects no telemetry, analytics, or personal data, and never contacts third-party servers. When **Settings > General > Updates** is enabled, it connects over HTTPS only to endpoints belonging to this repository:
 
 | Endpoint | Purpose | Data Sent |
 | :--- | :--- | :--- |
-| `api.github.com/repos/MEHMETKAAN/SoGs/releases/latest` | Check for new releases and download `SHA256SUMS`-verified updates | App version header only (`SoGs/1.2.0`) |
+| `api.github.com/repos/MEHMETKAAN/SoGs/releases/latest` | Check for new releases and download `SHA256SUMS`-verified updates | App version header only (`SoGs/1.3.0`) |
 | `raw.githubusercontent.com/MEHMETKAAN/SoGs/main/devices.json` | Silently sync newly added devices | None |
+| `raw.githubusercontent.com/MEHMETKAAN/SoGs/main/locales.json` & `themes.json` | Silently sync community translations and color themes | None |
 
 - **100% offline mode:** Turn off automatic updates in Settings and SoG's makes zero network requests.
 - **Hardware safety:** System keyboard and mouse HID collections (`0x0001/0x0002`, `0x0001/0x0006`, `0x0001/0x0007`) are never opened. Active vendor USB queries require explicit one-time user consent.
@@ -177,7 +178,7 @@ Requires **.NET 8 SDK (Windows x64)**:
 # Build
 dotnet build SoGs.sln -c Release
 
-# Run all 74 unit tests (0 external packages)
+# Run all 84 unit tests (0 external packages)
 dotnet run --project tests\SoGs.Tests\SoGs.Tests.csproj -c Release
 
 # Publish Portable.zip, Lightweight.exe, and SHA256SUMS
@@ -194,5 +195,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
   <a href="SECURITY.md">Security</a> &nbsp;·&nbsp;
   <a href="THIRD-PARTY-NOTICES.md">Third-Party Notices</a> &nbsp;·&nbsp;
   <a href="https://github.com/MEHMETKAAN/SoGs/issues">Report Issue / Request Device</a> &nbsp;·&nbsp;
-  <a href="LICENSE">MIT License</a>
+  <a href="LICENSE">GPL-3.0 License</a>
+</p>
+
+<p align="center">
+  <sub>Copyright © 2026 MEHMETKAAN · Licensed under the GNU General Public License v3.0.</sub>
 </p>
