@@ -409,4 +409,78 @@ public static class V130Tests
             }
         }
     }
+
+    [Fact]
+    public static void Autostart_ExtractExecutablePath_AndStartupApprovedBytes_ParseAllFormats()
+    {
+        Assert.Equal(@"C:\Users\Ali\Desktop\SoG's\SoGs.exe",
+            Autostart.ExtractExecutablePath("\"C:\\Users\\Ali\\Desktop\\SoG's\\SoGs.exe\""));
+        Assert.Equal(@"C:\Program Files\SoGs\SoGs.exe",
+            Autostart.ExtractExecutablePath("\"C:\\Program Files\\SoGs\\SoGs.exe\" --minimized"));
+        Assert.Equal(@"C:\Apps\SoGs.exe",
+            Autostart.ExtractExecutablePath(@"C:\Apps\SoGs.exe /silent"));
+        Assert.Equal(null, Autostart.ExtractExecutablePath("   "));
+
+        Assert.True(Autostart.IsStartupApprovedBytes(null));
+        Assert.True(Autostart.IsStartupApprovedBytes(Array.Empty<byte>()));
+        Assert.True(Autostart.IsStartupApprovedBytes(new byte[] { 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }));
+        Assert.True(Autostart.IsStartupApprovedBytes(new byte[] { 0x06, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }));
+        Assert.False(Autostart.IsStartupApprovedBytes(new byte[] { 0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }));
+        Assert.False(Autostart.IsStartupApprovedBytes(new byte[] { 0x07, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }));
+    }
+
+    private sealed class FakeAutostartStore : IAutostartStore
+    {
+        public Dictionary<string, string> RunValues { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, byte[]> ApprovedValues { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public string? ReadRunValue(string valueName) => RunValues.TryGetValue(valueName, out var v) ? v : null;
+        public void WriteRunValue(string valueName, string value) => RunValues[valueName] = value;
+        public void DeleteRunValue(string valueName) => RunValues.Remove(valueName);
+        public byte[]? ReadApprovedBytes(string valueName) => ApprovedValues.TryGetValue(valueName, out var v) ? v : null;
+        public void WriteApprovedBytes(string valueName, byte[] value) => ApprovedValues[valueName] = value;
+        public void DeleteApprovedValue(string valueName) => ApprovedValues.Remove(valueName);
+    }
+
+    [Fact]
+    public static void Autostart_RegistryLifecycle_DetectsDisabledApproval_RepairsStalePath_AndGuardsTempPath()
+    {
+        var store = new FakeAutostartStore();
+        var existingFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string oldExe = Path.GetFullPath(@"C:\Users\TestUser\Downloads\SoGs-v1.1.0-Lightweight.exe");
+        string newExe = Path.GetFullPath(@"C:\Users\TestUser\Desktop\SoGs-v1.3.0-Lightweight.exe");
+        string fakeTempExe = Path.Combine(Path.GetTempPath(), "SoGsZipPreview_" + Guid.NewGuid().ToString("N") + ".exe");
+        existingFiles.Add(oldExe);
+        existingFiles.Add(newExe);
+
+        // 1. Enable autostart pointing to oldExe.
+        Autostart.SetEnabledCore(true, oldExe, store);
+        Assert.Equal(AutostartStatus.Enabled, Autostart.GetStatusCore(store, fileExists: existingFiles.Contains));
+        Assert.Equal(oldExe, Autostart.GetRegisteredExePathCore(store));
+
+        // 2. Simulate Windows Task Manager disabling SoG's in StartupApproved\Run (0x03).
+        store.ApprovedValues[Autostart.DefaultValueName] = new byte[] { 0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+        Assert.Equal(AutostartStatus.DisabledByWindows, Autostart.GetStatusCore(store, fileExists: existingFiles.Contains));
+        Assert.False(Autostart.SyncOnStartupCore(newExe, store, fileExists: existingFiles.Contains),
+            "SyncOnStartup must respect an explicit Task Manager disable.");
+
+        // 3. Re-enabling inside SoG's clears the Task Manager disabled flag immediately.
+        Autostart.SetEnabledCore(true, oldExe, store);
+        Assert.Equal(AutostartStatus.Enabled, Autostart.GetStatusCore(store, fileExists: existingFiles.Contains));
+
+        // 4. Simulate user moving/upgrading to newExe and deleting oldExe -> StalePath -> SyncOnStartup repairs it!
+        existingFiles.Remove(oldExe);
+        Assert.Equal(AutostartStatus.StalePath, Autostart.GetStatusCore(store, fileExists: existingFiles.Contains));
+        Assert.True(Autostart.SyncOnStartupCore(newExe, store, fileExists: existingFiles.Contains));
+        Assert.Equal(AutostartStatus.Enabled, Autostart.GetStatusCore(store, fileExists: existingFiles.Contains));
+        Assert.Equal(newExe, Autostart.GetRegisteredExePathCore(store));
+
+        // 5. Opening an ephemeral %TEMP% copy must NOT clobber a valid permanent autostart path.
+        Assert.False(Autostart.SyncOnStartupCore(fakeTempExe, store, fileExists: existingFiles.Contains));
+        Assert.Equal(newExe, Autostart.GetRegisteredExePathCore(store));
+
+        // 6. Disabling removes Run & StartupApproved entries cleanly.
+        Autostart.SetEnabledCore(false, null, store);
+        Assert.Equal(AutostartStatus.Disabled, Autostart.GetStatusCore(store, fileExists: existingFiles.Contains));
+    }
 }

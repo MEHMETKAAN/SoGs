@@ -5,7 +5,7 @@ namespace SoGs.Core;
 
 public static class AppPaths
 {
-    public const string AppVersion = "1.3.0";
+    public const string AppVersion = "1.3.1";
     public const string RepoUrl = "https://github.com/MEHMETKAAN/SoGs";
     public const string ReleasesUrl = "https://github.com/MEHMETKAAN/SoGs/releases";
     public const string IssuesUrl = "https://github.com/MEHMETKAAN/SoGs/issues";

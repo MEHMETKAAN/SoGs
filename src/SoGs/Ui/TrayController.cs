@@ -1,6 +1,9 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using System.Windows.Interop;
+using System.Windows.Threading;
 using SoGs.Core;
 
 namespace SoGs.Ui;
@@ -24,7 +27,13 @@ public sealed class TrayController : IDisposable
     private UpdateReleaseInfo? _availableUpdate;
     private bool _updateStaged;
     private Icon? _currentIcon;
+    private HwndSource? _shellBroadcastWindow;
+    private int _taskbarCreatedMsg;
+    private DispatcherTimer? _bootTrayReattachTimer;
     private bool _disposed;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int RegisterWindowMessage(string lpString);
 
     public event Action? TogglePanelRequested;
     public event Action? RefreshRequested;
@@ -47,7 +56,6 @@ public sealed class TrayController : IDisposable
             Padding = new Padding(5, 8, 5, 8),
         };
         _menu.HandleCreated += (_, _) => NativeWindow.ApplyDwmMenuChrome(_menu.Handle, ThemeEngine.IsDark);
-        _menu.Opening += (_, _) => ApplyMenuTheme();
 
         _miUpdate = CreateMenuItem();
         _miUpdate.Visible = false;
@@ -81,11 +89,19 @@ public sealed class TrayController : IDisposable
         _miAutostart.Click += (_, _) =>
         {
             Autostart.SetEnabled(_miAutostart.Checked);
-            AutostartToggled?.Invoke(_miAutostart.Checked);
+            bool actual = Autostart.IsEnabled();
+            _miAutostart.Checked = actual;
+            AutostartToggled?.Invoke(actual);
         };
 
         _miExit = CreateMenuItem();
         _miExit.Click += (_, _) => ExitRequested?.Invoke();
+
+        _menu.Opening += (_, _) =>
+        {
+            _miAutostart.Checked = Autostart.IsEnabled();
+            ApplyMenuTheme();
+        };
 
         _menu.Items.Add(_miUpdate);
         _menu.Items.Add(_sepUpdate);
@@ -116,6 +132,66 @@ public sealed class TrayController : IDisposable
         ApplyLocalization();
         ApplyMenuTheme();
         UpdateVisuals(Array.Empty<MergedDevice>());
+        HookTaskbarCreatedAndEarlyBootReattach();
+    }
+
+    private void HookTaskbarCreatedAndEarlyBootReattach()
+    {
+        try
+        {
+            _taskbarCreatedMsg = RegisterWindowMessage("TaskbarCreated");
+            if (_taskbarCreatedMsg != 0)
+            {
+                // Top-level WS_POPUP hidden window receives HWND_BROADCAST TaskbarCreated when explorer.exe starts/restarts.
+                _shellBroadcastWindow = new HwndSource(new HwndSourceParameters("SoGsTrayShellWatch")
+                {
+                    WindowStyle = unchecked((int)0x80000000),
+                    Width = 0,
+                    Height = 0,
+                });
+                _shellBroadcastWindow.AddHook(ShellWndProc);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("TrayController.HookTaskbarCreated", ex);
+        }
+
+        // During early Windows boot (< 3 min uptime), Explorer's tray may initialize seconds after HKCU\Run starts.
+        // Schedule one quiet re-attach so Shell_NotifyIcon(NIM_ADD) is guaranteed to land once the taskbar is up.
+        if (Environment.TickCount64 < 180_000)
+        {
+            _bootTrayReattachTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+            _bootTrayReattachTimer.Tick += (_, _) =>
+            {
+                _bootTrayReattachTimer?.Stop();
+                ReattachTrayIcon();
+            };
+            _bootTrayReattachTimer.Start();
+        }
+    }
+
+    private IntPtr ShellWndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == _taskbarCreatedMsg && _taskbarCreatedMsg != 0 && !_disposed)
+            ReattachTrayIcon();
+        return IntPtr.Zero;
+    }
+
+    private void ReattachTrayIcon()
+    {
+        if (_disposed) return;
+        try
+        {
+            _tray.Visible = false;
+            if (_currentIcon is not null)
+                _tray.Icon = _currentIcon;
+            _tray.Visible = true;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("TrayController.ReattachTrayIcon", ex);
+        }
     }
 
     private ToolStripMenuItem CreateMenuItem(bool checkOnClick = false) => new()
@@ -253,6 +329,17 @@ public sealed class TrayController : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        try { _bootTrayReattachTimer?.Stop(); } catch { }
+        try
+        {
+            if (_shellBroadcastWindow is not null)
+            {
+                _shellBroadcastWindow.RemoveHook(ShellWndProc);
+                _shellBroadcastWindow.Dispose();
+                _shellBroadcastWindow = null;
+            }
+        }
+        catch { }
         _tray.Visible = false;
         _tray.Dispose();
         _menu.Dispose();

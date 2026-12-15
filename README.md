@@ -49,8 +49,8 @@ En güncel sürümü [Releases](https://github.com/MEHMETKAAN/SoGs/releases/late
 
 | Sürüm | Boyut | Kurulum Gereksinimi | Hangisini Seçmeliyim? | İndir |
 | :--- | :---: | :--- | :--- | :---: |
-| **Portable** *(Önerilen)* | ~64 MB | Gerekmez | İndir, arşivden çıkar, çalıştır. Başka hiçbir şey kurmana gerek kalmaz. | [**İndir (.zip)**](https://github.com/MEHMETKAAN/SoGs/releases/latest/download/SoGs-v1.3.0-Portable.zip) |
-| **Lightweight** | ~25 MB | [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0) | Bilgisayarında .NET 8 zaten kuruluysa en küçük tek dosya sürümü. | [**İndir (.exe)**](https://github.com/MEHMETKAAN/SoGs/releases/latest/download/SoGs-v1.3.0-Lightweight.exe) |
+| **Portable** *(Önerilen)* | ~64 MB | Gerekmez | İndir, arşivden çıkar, çalıştır. Başka hiçbir şey kurmana gerek kalmaz. | [**İndir (.zip)**](https://github.com/MEHMETKAAN/SoGs/releases/latest/download/SoGs-v1.3.1-Portable.zip) |
+| **Lightweight** | ~25 MB | [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0) | Bilgisayarında .NET 8 zaten kuruluysa en küçük tek dosya sürümü. | [**İndir (.exe)**](https://github.com/MEHMETKAAN/SoGs/releases/latest/download/SoGs-v1.3.1-Lightweight.exe) |
 
 > [!NOTE]
 > **Windows SmartScreen uyarısı çıkarsa:** SoG's henüz kod imza sertifikasına sahip değil *(SignPath Foundation açık kaynak imza başvurusu inceleme aşamasında)*. Windows *"kişisel bilgisayarınızı korudu"* ekranını gösterirse **Ek bilgi > Yine de çalıştır** diyerek açabilirsin. Tüm sürümler GitHub Actions üzerinde açık kaynak koddan üretilir ve `SHA256SUMS` dosyasıyla doğrulanabilir.
@@ -159,7 +159,7 @@ SoG's seni izlemez, analiz toplamaz, üçüncü parti sunuculara bağlanmaz. **A
 
 | Adres | Ne için kullanılır? | Gönderilen veri |
 | :--- | :--- | :--- |
-| `api.github.com/repos/MEHMETKAAN/SoGs/releases/latest` | Yeni sürüm kontrolü ve `SHA256SUMS` doğrulamalı güncelleme | Yalnızca uygulama sürüm başlığı (`SoGs/1.3.0`) |
+| `api.github.com/repos/MEHMETKAAN/SoGs/releases/latest` | Yeni sürüm kontrolü ve `SHA256SUMS` doğrulamalı güncelleme | Yalnızca uygulama sürüm başlığı (`SoGs/1.3.1`) |
 | `raw.githubusercontent.com/MEHMETKAAN/SoGs/main/devices.json` | Yeni eklenen cihaz modellerini sessizce eşitleme | Hiçbir veri gönderilmez |
 | `raw.githubusercontent.com/MEHMETKAAN/SoGs/main/locales.json` & `themes.json` | Yeni dil çevirilerini ve renk temalarını sessizce eşitleme | Hiçbir veri gönderilmez |
 

@@ -933,7 +933,14 @@ public partial class SettingsWindow : Window
         if (_loading) return;
         bool on = ChkAutostart.IsChecked == true;
         Autostart.SetEnabled(on);
-        AutostartChanged?.Invoke(on);
+        bool actual = Autostart.IsEnabled();
+        if (actual != on)
+        {
+            _loading = true;
+            ChkAutostart.IsChecked = actual;
+            _loading = false;
+        }
+        AutostartChanged?.Invoke(actual);
     }
 
     private void OnSoundVolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)

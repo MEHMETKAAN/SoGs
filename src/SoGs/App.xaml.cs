@@ -59,6 +59,9 @@ public partial class App : Application
 
     private void OnAppStart(string pipeName)
     {
+        if (!_demoMode)
+            Autostart.SyncOnStartup();
+
         _settings = Settings.Load();
         L.SetLanguage(_settings.Language);
         Sounds.VolumePercent = _settings.NotifySoundVolume;
@@ -84,10 +87,12 @@ public partial class App : Application
         _settingsWindow = new SettingsWindow(_settings);
         _widget = new WidgetWindow(_settings);
         _tray = new TrayController(_settings);
-        _hotkey = new GlobalHotkey();
+        try { _hotkey = new GlobalHotkey(); }
+        catch (Exception ex) { Log.Error("App.GlobalHotkeyInit", ex); }
 
         WireEvents();
-        _hotkey.Apply(_settings.PanelHotkey);
+        try { _hotkey?.Apply(_settings.PanelHotkey); }
+        catch (Exception ex) { Log.Error("App.GlobalHotkeyApply", ex); }
         StartDeviceWatcher();
         StartWakePipeListener(pipeName);
         ConfigureTimers();

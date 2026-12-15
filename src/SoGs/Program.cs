@@ -24,25 +24,35 @@ internal static class Program
             return RunDiag(rawDump);
         }
 
-        bool demo = args.Any(a => string.Equals(a, "--demo", StringComparison.OrdinalIgnoreCase));
-        string userTag = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Environment.UserName))[..4]);
-        string mutexName = demo ? $"Local\\SoGs_Demo_{userTag}" : $"Local\\SoGs_Single_{userTag}";
-        string pipeName = demo ? $"SoGs_WakeDemo_{userTag}" : $"SoGs_Wake_{userTag}";
-
-        using var mutex = new Mutex(initiallyOwned: true, name: mutexName, out bool createdNew);
-        if (!createdNew)
+        try
         {
-            SignalRunningInstance(pipeName);
-            return 0;
+            bool demo = args.Any(a => string.Equals(a, "--demo", StringComparison.OrdinalIgnoreCase));
+            string userTag = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Environment.UserName))[..4]);
+            string mutexName = demo ? $"Local\\SoGs_Demo_{userTag}" : $"Local\\SoGs_Single_{userTag}";
+            string pipeName = demo ? $"SoGs_WakeDemo_{userTag}" : $"SoGs_Wake_{userTag}";
+
+            using var mutex = new Mutex(initiallyOwned: true, name: mutexName, out bool createdNew);
+            if (!createdNew)
+            {
+                SignalRunningInstance(pipeName);
+                return 0;
+            }
+
+            if (!demo && UpdateService.TryApplyPendingUpdateOnStartup())
+                return 0;
+
+            Log.Write($"SoG's v{AppPaths.AppVersion} ({AppPaths.CurrentEdition}) starting (uptime {Environment.TickCount64 / 1000}s).");
+
+            var app = new App();
+            app.InitializeComponent();
+            app.Configure(demoMode: demo, pipeName: pipeName);
+            return app.Run();
         }
-
-        if (!demo && UpdateService.TryApplyPendingUpdateOnStartup())
-            return 0;
-
-        var app = new App();
-        app.InitializeComponent();
-        app.Configure(demoMode: demo, pipeName: pipeName);
-        return app.Run();
+        catch (Exception ex)
+        {
+            Log.Error("Program.Main", ex);
+            return 1;
+        }
     }
 
     private static void SignalRunningInstance(string pipeName)

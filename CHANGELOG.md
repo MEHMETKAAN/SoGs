@@ -1,5 +1,20 @@
 # Sürüm Geçmişi (Changelog)
 
+## v1.3.1 — Windows ile Başlatma Onarımı, 5 Yeni Topluluk Dili & Tepsi Menüsü Cilası (2026-12-16)
+
+### Kritik Düzeltmeler
+- **Windows ile Otomatik Başlatma Güvenilirliği (`Autostart.cs`):**
+  - Uygulama taşınmışsa veya yeni sürüm `.exe` adına geçilmişse *(ör. `SoGs-v1.1.0` → `SoGs-v1.3.1`)* kayıt defterindeki eski/silinmiş dosya yolu açılışta otomatik onarılır *(yanlışlıkla `.zip` içi `%TEMP%` klasöründen açılırsa kalıcı yol bozulmaz)*.
+  - Windows Görev Yöneticisi'ndeki (`StartupApproved\Run`) gizli devre dışı bırakma durumu artık gerçekçi biçimde algılanır; uygulama içinden **"Windows ile başlat"** tekrar açıldığında bu kilit doğrudan temizlenir.
+  - Sistem tepsisi menüsü ve Ayarlar penceresi başlangıç anahtarını her zaman gerçek kayıt defteri + dosya varlığı durumuna göre senkronlar.
+- **Erken Açılış Tepsi Koruması & Hata İzolasyonu (`TrayController.cs`, `Program.cs`, `App.xaml.cs`):**
+  - `TaskbarCreated` yayını dinlenir ve bilgisayar yeni açıldığında (`< 3 dk`) tepsi simgesi sessizce yeniden doğrulanarak hızlı açılışlarda simgenin kaybolması engellenir.
+  - Üst düzey başlangıç hata koruması ve `sogs.log` açılış izi eklendi; geçici bir kısayol/Win32 hatası artık uygulamanın açılmasını kesmez.
+
+### Arayüz & Topluluk Dilleri
+- **5 Yeni Dil (Toplam 7 Dil):** Türkçe ve İngilizceye ek olarak **Almanca, İspanyolca, Fransızca, Portekizce ve Rusça** (`locales.json` v3 + 8 temanın tüm çevirileri `themes.json` v2) artık gömülü olarak da gelir.
+- **Sistem Tepsisi Sağ Tık Menüsü Cilası:** Üst/alt boşluklar ferahlatıldı, tüm satır metinleri dikey ortalandı ve güncelleme ifadesi 7 dilde **"Güncelle ve yeniden başlat"** şeklinde düzeltildi.
+
 ## v1.3.0 — Tam Ekran Oyun Koruması, Dinamik Dil/Tema Kataloğu & Sessiz Güncelleme Hazırlığı (2026-12-14)
 
 ### Tam Ekran & Oyun Sıfır Rahatsızlık İyileştirmeleri
