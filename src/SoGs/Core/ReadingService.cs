@@ -14,7 +14,7 @@ public sealed class SystemClock : IClock
     public DateTime UtcNow => DateTime.UtcNow;
 }
 
-public sealed class ReadingService
+public sealed class ReadingService : IDisposable
 {
     public static readonly TimeSpan PanelAutoRefreshAge = TimeSpan.FromSeconds(20);
     public static readonly TimeSpan WidgetHoverRefreshAge = TimeSpan.FromSeconds(60);
@@ -42,8 +42,10 @@ public sealed class ReadingService
     private List<OtherDeviceInfo> _otherDevices = new();
     private readonly Dictionary<string, int> _transientNoDataMisses = new(StringComparer.OrdinalIgnoreCase);
     private DateTime? _lastFullReadUtc;
+    private DateTime? _lastEmptyBtScanUtc;
     private CancellationTokenSource? _arrivalCts;
     private CancellationTokenSource? _confirmMissCts;
+    private bool _disposed;
 
     public ReadingService(
         ProviderRegistry registry,
@@ -80,16 +82,23 @@ public sealed class ReadingService
 
     public async Task RefreshFullAsync(bool force = false)
     {
+        if (_disposed) return;
         IReadOnlyList<MergedDevice>? snapshot = null;
         bool maskedMiss = false;
+        bool saveCache = false;
+        bool saveHistory = false;
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
+            if (_disposed) return;
             var now = _clock.UtcNow;
             if (!force && _lastFullReadUtc.HasValue && (now - _lastFullReadUtc.Value) < TimeSpan.FromSeconds(2))
                 return;
 
-            var cols = await Task.Run(_scanHid).ConfigureAwait(false);
+            List<HidCollection> cols;
+            try { cols = await Task.Run(_scanHid).ConfigureAwait(false); }
+            catch (Exception ex) { Log.Error("ReadingService.ScanHid", ex); cols = new List<HidCollection>(); }
+
             var ctx = new ProviderReadContext
             {
                 Collections = cols,
@@ -98,14 +107,20 @@ public sealed class ReadingService
                 IsHidden = IsHiddenSafe,
             };
 
-            var live = await Task.Run(() => _registry.ReadAll(ctx)).ConfigureAwait(false);
-            var btOthers = await Task.Run(_scanOtherBt).ConfigureAwait(false);
+            List<DeviceReading> live;
+            try { live = await Task.Run(() => _registry.ReadAll(ctx)).ConfigureAwait(false); }
+            catch (Exception ex) { Log.Error("ReadingService.ReadAll", ex); live = new List<DeviceReading>(); }
+
+            List<OtherDeviceInfo> btOthers;
+            try { btOthers = await Task.Run(_scanOtherBt).ConfigureAwait(false); }
+            catch (Exception ex) { Log.Error("ReadingService.ScanOtherBt", ex); btOthers = new List<OtherDeviceInfo>(); }
+
             lock (_stateLock)
             {
                 var stabilized = StabilizeTransientNoDataLocked(live, out maskedMiss);
                 _lastLive = stabilized;
                 _lastFullReadUtc = now;
-                snapshot = ApplyLocked(stabilized, now);
+                snapshot = ApplyLocked(stabilized, now, out saveCache, out saveHistory);
                 _otherDevices = BuildOtherDevicesLocked(cols, btOthers, snapshot);
             }
         }
@@ -113,20 +128,31 @@ public sealed class ReadingService
         {
             _gate.Release();
         }
+
+        PersistIfNeeded(saveCache, saveHistory);
         if (snapshot is not null) Updated?.Invoke(snapshot);
         if (maskedMiss && _enableAutoFollowUp) ScheduleMaskedMissConfirm();
     }
 
     public async Task RefreshBluetoothOnlyAsync()
     {
+        if (_disposed) return;
         IReadOnlyList<MergedDevice>? snapshot = null;
+        bool saveCache = false;
+        bool saveHistory = false;
+        bool stateChanged = false;
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
+            if (_disposed) return;
             var btProvider = _registry.Providers.OfType<BluetoothProvider>().FirstOrDefault();
             if (btProvider is null) return;
 
             var now = _clock.UtcNow;
+            // On desktops with zero Bluetooth devices detected, throttle idle PnP scans to 60s instead of 15s.
+            if (_lastEmptyBtScanUtc.HasValue && (now - _lastEmptyBtScanUtc.Value) < TimeSpan.FromSeconds(60))
+                return;
+
             var ctx = new ProviderReadContext
             {
                 Collections = Array.Empty<HidCollection>(),
@@ -135,23 +161,61 @@ public sealed class ReadingService
                 IsHidden = IsHiddenSafe,
             };
 
-            var btReadings = await Task.Run(() => btProvider.Discover(ctx).ToList()).ConfigureAwait(false);
+            List<DeviceReading> btReadings;
+            try { btReadings = await Task.Run(() => btProvider.Discover(ctx).ToList()).ConfigureAwait(false); }
+            catch (Exception ex) { Log.Error("ReadingService.RefreshBt", ex); return; }
+
+            _lastEmptyBtScanUtc = btReadings.Count == 0 ? now : null;
+
             lock (_stateLock)
             {
+                var prevSnapshot = _current;
                 var mergedLive = _lastLive
                     .Where(r => !r.ProviderName.Equals(btProvider.Name, StringComparison.OrdinalIgnoreCase))
                     .Concat(btReadings)
                     .ToList();
 
                 _lastLive = mergedLive;
-                snapshot = ApplyLocked(mergedLive, now);
+                snapshot = ApplyLocked(mergedLive, now, out saveCache, out saveHistory);
+                stateChanged = !SnapshotsEquivalent(prevSnapshot, snapshot);
             }
         }
         finally
         {
             _gate.Release();
         }
-        if (snapshot is not null) Updated?.Invoke(snapshot);
+
+        PersistIfNeeded(saveCache, saveHistory);
+        if (snapshot is not null && stateChanged) Updated?.Invoke(snapshot);
+    }
+
+    private void PersistIfNeeded(bool saveCache, bool saveHistory)
+    {
+        if (!_persistFiles) return;
+        if (saveCache) _cache.Save();
+        if (saveHistory) _history.Save();
+    }
+
+    private static bool SnapshotsEquivalent(IReadOnlyList<MergedDevice> a, IReadOnlyList<MergedDevice> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (int i = 0; i < a.Count; i++)
+        {
+            var x = a[i];
+            var y = b[i];
+            if (!string.Equals(x.CanonicalKey, y.CanonicalKey, StringComparison.OrdinalIgnoreCase)
+                || x.IsConnected != y.IsConnected
+                || x.IsStaleCache != y.IsStaleCache
+                || x.NeedsPermission != y.NeedsPermission
+                || x.Reading.Percent != y.Reading.Percent
+                || x.Reading.Coarse != y.Reading.Coarse
+                || x.Reading.IsCharging != y.Reading.IsCharging
+                || x.Reading.IsFull != y.Reading.IsFull
+                || x.Reading.Connection != y.Reading.Connection
+                || !string.Equals(x.DisplayName, y.DisplayName, StringComparison.Ordinal))
+                return false;
+        }
+        return true;
     }
 
     public Task OnPanelOpenedAsync()
@@ -258,7 +322,7 @@ public sealed class ReadingService
                               ?? canonicalKey;
             DeviceKind kind = existing?.Kind ?? _cache.Entries.GetValueOrDefault(canonicalKey)?.Kind ?? DeviceKind.Unknown;
 
-            _settings.HiddenDevices[canonicalKey] = new HiddenDeviceEntry(canonicalKey, friendly, kind, _clock.UtcNow);
+            _settings.SetHidden(canonicalKey, new HiddenDeviceEntry(canonicalKey, friendly, kind, _clock.UtcNow));
             if (_persistFiles) _settings.Save();
 
             _lastLive = _lastLive.Where(r => !r.CanonicalKey.Equals(canonicalKey, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -273,11 +337,26 @@ public sealed class ReadingService
         bool removed;
         lock (_stateLock)
         {
-            removed = _settings.HiddenDevices.Remove(canonicalKey);
+            removed = _settings.RemoveHidden(canonicalKey);
             if (removed && _persistFiles) _settings.Save();
         }
         if (!removed) return;
         await RefreshFullAsync(force: true).ConfigureAwait(false);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        lock (_arrivalLock)
+        {
+            try { _arrivalCts?.Cancel(); } catch { }
+            try { _arrivalCts?.Dispose(); } catch { }
+            _arrivalCts = null;
+            try { _confirmMissCts?.Cancel(); } catch { }
+            try { _confirmMissCts?.Dispose(); } catch { }
+            _confirmMissCts = null;
+        }
     }
 
     /// <summary>
@@ -334,33 +413,27 @@ public sealed class ReadingService
         return result;
     }
 
-    private List<MergedDevice> ApplyLocked(List<DeviceReading> live, DateTime now)
+    private List<MergedDevice> ApplyLocked(List<DeviceReading> live, DateTime now, out bool cacheDirty, out bool historyDirty)
     {
         // Merge FIRST so suppressed XInput slots never pollute cache and winning transport priority wins.
         var merged = DeviceMerger.Merge(live, _cache.Entries, _settings, now);
 
-        bool cacheDirty = false;
-        bool historyDirty = false;
+        cacheDirty = false;
+        historyDirty = false;
 
         foreach (var m in merged)
         {
             if (_settings.IsHidden(m.CanonicalKey)) continue;
             if (m.IsConnected && !m.IsStaleCache && m.Reading.HasLevel)
             {
-                _cache.Update(m);
-                cacheDirty = true;
+                if (_cache.Update(m))
+                    cacheDirty = true;
             }
             if (m.IsConnected && !m.IsStaleCache && m.Reading.Percent.HasValue)
             {
                 if (_history.Record(m.CanonicalKey, m.Reading))
                     historyDirty = true;
             }
-        }
-
-        if (_persistFiles)
-        {
-            if (cacheDirty) _cache.Save();
-            if (historyDirty) _history.Save();
         }
 
         _current = merged;

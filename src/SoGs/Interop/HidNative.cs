@@ -189,13 +189,22 @@ internal static class HidNative
     public static extern bool GetOverlappedResult(IntPtr handle, IntPtr overlapped, out uint bytesTransferred, bool wait);
 
     [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool GetOverlappedResultEx(IntPtr handle, IntPtr overlapped, out uint bytesTransferred, uint milliseconds, bool alertable);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool CancelIoEx(IntPtr handle, IntPtr overlapped);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern IntPtr CreateEvent(IntPtr securityAttributes, bool manualReset, bool initialState, IntPtr name);
 
     [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool SetEvent(IntPtr handle);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
     public static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern uint WaitForMultipleObjects(uint count, IntPtr[] handles, bool waitAll, uint milliseconds);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool CloseHandle(IntPtr handle);

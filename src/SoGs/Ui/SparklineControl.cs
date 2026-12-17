@@ -105,8 +105,9 @@ public sealed class SparklineControl : FrameworkElement
         double plotH = h - PadTop - PadBottom;
         if (plotW <= 4 || plotH <= 6) return;
 
-        // Subtle horizontal 50% reference hairline
-        var gridPen = new Pen(new SolidColorBrush(Color.FromArgb(24, 255, 255, 255)), 1);
+        // Subtle horizontal 50% reference hairline (theme-aware for Light & Dark modes)
+        var gridColor = ThemeEngine.IsDark ? Color.FromArgb(24, 255, 255, 255) : Color.FromArgb(26, 0, 0, 0);
+        var gridPen = new Pen(new SolidColorBrush(gridColor), 1);
         gridPen.Freeze();
         dc.DrawLine(gridPen, new Point(PadX, PadTop + plotH * 0.5), new Point(w - PadX, PadTop + plotH * 0.5));
 
@@ -118,7 +119,7 @@ public sealed class SparklineControl : FrameworkElement
         for (int i = 0; i < samples.Count; i++)
         {
             double xFrac = samples.Count > 1 && spanSec > 1.0
-                ? (samples[i].TimestampUtc - tMin).TotalSeconds / spanSec
+                ? Math.Clamp((samples[i].TimestampUtc - tMin).TotalSeconds / spanSec, 0.0, 1.0)
                 : (double)i / (samples.Count - 1);
             double x = PadX + xFrac * plotW;
             double y = PadTop + (1.0 - Math.Clamp(samples[i].Percent, 0, 100) / 100.0) * plotH;
@@ -194,8 +195,9 @@ public sealed class SparklineControl : FrameworkElement
             string label = FormatSampleTooltip(sample);
             double ppd = VisualTreeHelper.GetDpi(this).PixelsPerDip;
             var typeface = new Typeface(new FontFamily("Segoe UI Variable Text, Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
-            var textColor = ThemeEngine.IsDark ? Colors.White : Color.FromRgb(22, 22, 26);
-            var ft = new FormattedText(label, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, 11.0, new SolidColorBrush(textColor), ppd);
+            var textBrush = new SolidColorBrush(ThemeEngine.IsDark ? Colors.White : Color.FromRgb(22, 22, 26));
+            textBrush.Freeze();
+            var ft = new FormattedText(label, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, 11.0, textBrush, ppd);
 
             double pillW = ft.Width + 14;
             double pillH = 19;

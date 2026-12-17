@@ -22,17 +22,21 @@ public static class EtaCalculator
         if (!latest.IsCharging && latest.Percent <= 0) return null;
 
         var cutoff = latest.TimestampUtc - LookbackWindow;
+        var maxSampleGap = TimeSpan.FromMinutes(120);
         var segment = new List<HistorySample>();
 
-        // Walk backwards keeping contiguous samples in the same charging direction AND connection mode
-        // (switching from low-power Bluetooth to 1000Hz Dongle has a totally different drain curve).
+        // Walk backwards keeping contiguous samples in the same charging direction AND connection mode,
+        // breaking across long PC sleep / powered-off gaps (>45m) so idle hours never inflate active ETA.
+        DateTime prevTs = latest.TimestampUtc;
         for (int i = samples.Count - 1; i >= 0; i--)
         {
             var s = samples[i];
             if (s.TimestampUtc < cutoff) break;
             if (s.IsCharging != latest.IsCharging) break;
             if (s.Connection != latest.Connection) break;
+            if (segment.Count > 0 && (prevTs - s.TimestampUtc) > maxSampleGap) break;
             segment.Add(s);
+            prevTs = s.TimestampUtc;
         }
 
         if (segment.Count < MinSamples) return null;

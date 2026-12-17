@@ -65,6 +65,7 @@ public static class ThemeEngine
 
     public static SurfaceMode CurrentSurface { get; private set; } = SurfaceMode.Glass;
     public static bool IsDark { get; private set; } = true;
+    public static bool TaskbarIsDark { get; private set; } = true;
     public static bool TransparencyEnabled { get; private set; } = true;
     public static bool BlurActive { get; private set; }
     public static Color AccentColor { get; private set; } = ColorMath.FromHex("#F5BE41");
@@ -162,20 +163,44 @@ public static class ThemeEngine
         return (byte)Math.Round(Math.Clamp(glassOpacityPct, 20, 95) * 2.55);
     }
 
-    public static void Apply(Settings s)
+    internal static (SurfaceMode Surface, bool BlurActive) ResolveEffectiveSurface(
+        string? requestedSurface,
+        bool glassBlurEnabled,
+        bool transparencyEnabled,
+        bool hostBackdropSupported,
+        bool highContrast)
     {
-        IsDark = ReadDword(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 0) != 1;
-        TransparencyEnabled = ReadDword(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", 1) == 1;
-
-        var requested = s.Surface switch
+        var requested = requestedSurface switch
         {
             "system" => SurfaceMode.System,
             "solid" => SurfaceMode.Solid,
             _ => SurfaceMode.Glass,
         };
-        CurrentSurface = requested == SurfaceMode.System && !TransparencyEnabled ? SurfaceMode.Solid : requested;
-        // System (Mica-like ambient tint on layered WPF windows) also activates the subtle HostBackdropBrush underlay.
-        BlurActive = TransparencyEnabled && (CurrentSurface == SurfaceMode.System || (CurrentSurface == SurfaceMode.Glass && s.GlassBlur));
+
+        // When Windows Transparency Effects are turned OFF or High Contrast mode is active,
+        // fall back cleanly to Solid so Glass/System windows never become unreadable clear overlays.
+        if (!transparencyEnabled || highContrast)
+            return (SurfaceMode.Solid, false);
+
+        bool blur = hostBackdropSupported && (requested == SurfaceMode.System || (requested == SurfaceMode.Glass && glassBlurEnabled));
+        return (requested, blur);
+    }
+
+    public static void Apply(Settings s)
+    {
+        IsDark = ReadDword(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 0) != 1;
+        TaskbarIsDark = ReadDword(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", IsDark ? 0 : 1) != 1;
+        TransparencyEnabled = ReadDword(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", 1) == 1;
+
+        bool highContrast = false;
+        try { highContrast = SystemParameters.HighContrast; } catch { }
+
+        (CurrentSurface, BlurActive) = ResolveEffectiveSurface(
+            s.Surface,
+            s.GlassBlur,
+            TransparencyEnabled,
+            BlurUnderlay.IsHostBackdropSupported,
+            highContrast);
 
         AccentColor = ResolveAccent(s, out var glow, out var darkTintBase);
         GlowColor = glow;
@@ -187,36 +212,39 @@ public static class ThemeEngine
             return;
         }
 
-        byte glassAlpha = ComputeGlassTintAlpha(s.GlassOpacity, BlurActive, IsDark);
+        byte glassAlpha = ResolveEffectiveGlassAlpha(s);
 
         Color winTint = CurrentSurface switch
         {
             SurfaceMode.Glass => IsDark
                 ? ColorMath.WithAlpha(darkTintBase, glassAlpha)
                 : Color.FromArgb(glassAlpha, 248, 248, 250),
-            SurfaceMode.System => IsDark ? Color.FromArgb(204, 28, 28, 34) : Color.FromArgb(214, 244, 244, 248),
+            SurfaceMode.System => IsDark
+                ? Color.FromArgb(BlurActive ? (byte)204 : (byte)238, 28, 28, 34)
+                : Color.FromArgb(BlurActive ? (byte)214 : (byte)242, 244, 244, 248),
             _ => IsDark ? Color.FromRgb(22, 20, 24) : Color.FromRgb(245, 245, 247),
         };
 
         SetBrush(res, "Window.Tint", winTint);
         SetBrush(res, "Window.SolidBg", IsDark ? Color.FromRgb(20, 18, 23) : Color.FromRgb(246, 246, 248));
-        SetBrush(res, "Window.Stroke", IsDark ? ColorMath.WithAlpha(AccentColor, 58) : Color.FromArgb(32, 0, 0, 0));
-        SetBrush(res, "Card.Fill", IsDark ? Color.FromArgb(16, 255, 255, 255) : Color.FromArgb(205, 255, 255, 255));
-        SetBrush(res, "Card.FillHover", IsDark ? Color.FromArgb(28, 255, 255, 255) : Color.FromArgb(240, 255, 255, 255));
-        SetBrush(res, "Card.Stroke", IsDark ? Color.FromArgb(22, 255, 255, 255) : Color.FromArgb(22, 0, 0, 0));
+        SetBrush(res, "Window.Stroke", IsDark ? ColorMath.WithAlpha(AccentColor, 58) : Color.FromArgb(36, 0, 0, 0));
+        SetBrush(res, "Card.Fill", IsDark ? Color.FromArgb(16, 255, 255, 255) : Color.FromArgb(182, 255, 255, 255));
+        SetBrush(res, "Card.FillHover", IsDark ? Color.FromArgb(28, 255, 255, 255) : Color.FromArgb(228, 255, 255, 255));
+        SetBrush(res, "Card.Stroke", IsDark ? Color.FromArgb(22, 255, 255, 255) : Color.FromArgb(26, 0, 0, 0));
         SetBrush(res, "Tile.Fill", IsDark ? ColorMath.WithAlpha(AccentColor, 34) : ColorMath.WithAlpha(AccentColor, 28));
         SetBrush(res, "Tile.Stroke", IsDark ? ColorMath.WithAlpha(AccentColor, 72) : ColorMath.WithAlpha(AccentColor, 64));
-        SetBrush(res, "Badge.Fill", IsDark ? Color.FromArgb(18, 255, 255, 255) : Color.FromArgb(14, 0, 0, 0));
-        SetBrush(res, "Badge.Stroke", IsDark ? Color.FromArgb(32, 255, 255, 255) : Color.FromArgb(26, 0, 0, 0));
+        SetBrush(res, "Badge.Fill", IsDark ? Color.FromArgb(18, 255, 255, 255) : Color.FromArgb(16, 0, 0, 0));
+        SetBrush(res, "Badge.Stroke", IsDark ? Color.FromArgb(32, 255, 255, 255) : Color.FromArgb(28, 0, 0, 0));
         SetBrush(res, "Text.Primary", IsDark ? Color.FromRgb(255, 255, 255) : Color.FromRgb(22, 22, 26));
         SetBrush(res, "Text.Secondary", IsDark ? Color.FromArgb(200, 255, 255, 255) : Color.FromArgb(185, 0, 0, 0));
         SetBrush(res, "Text.Tertiary", IsDark ? Color.FromArgb(145, 255, 255, 255) : Color.FromArgb(135, 0, 0, 0));
-        SetBrush(res, "Divider", IsDark ? Color.FromArgb(24, 255, 255, 255) : Color.FromArgb(20, 0, 0, 0));
-        SetBrush(res, "Level.Track", IsDark ? Color.FromArgb(30, 255, 255, 255) : Color.FromArgb(26, 0, 0, 0));
+        SetBrush(res, "Divider", IsDark ? Color.FromArgb(24, 255, 255, 255) : Color.FromArgb(24, 0, 0, 0));
+        SetBrush(res, "Level.Track", IsDark ? Color.FromArgb(30, 255, 255, 255) : Color.FromArgb(32, 0, 0, 0));
         SetBrush(res, "Level.Alert", IsDark ? Color.FromRgb(0xFF, 0x54, 0x66) : Color.FromRgb(0xC4, 0x2B, 0x1C));
         SetBrush(res, "Level.Full", IsDark ? Color.FromRgb(0x9E, 0xE3, 0x6B) : Color.FromRgb(0x3B, 0x7A, 0x1E));
-        SetBrush(res, "Button.Fill", IsDark ? Color.FromArgb(20, 255, 255, 255) : Color.FromArgb(180, 255, 255, 255));
-        SetBrush(res, "Button.Hover", IsDark ? Color.FromArgb(36, 255, 255, 255) : Color.FromArgb(230, 240, 240, 244));
+        SetBrush(res, "Button.Fill", IsDark ? Color.FromArgb(20, 255, 255, 255) : Color.FromArgb(188, 255, 255, 255));
+        SetBrush(res, "Button.Hover", IsDark ? Color.FromArgb(36, 255, 255, 255) : Color.FromArgb(232, 240, 240, 244));
+        SetBrush(res, "Selection.Stroke", IsDark ? Colors.White : Color.FromRgb(28, 28, 36));
         SetBrush(res, "Accent", AccentColor);
         SetBrush(res, "Accent.Soft", ColorMath.WithAlpha(AccentColor, IsDark ? (byte)42 : (byte)32));
         SetBrush(res, "Accent.Text", IsDark ? AccentColor : ColorMath.Darken(AccentColor, 0.30));
@@ -251,6 +279,16 @@ public static class ThemeEngine
         Changed?.Invoke();
     }
 
+    private static byte ResolveEffectiveGlassAlpha(Settings s)
+    {
+        byte glassAlpha = ComputeGlassTintAlpha(s.GlassOpacity, BlurActive, IsDark);
+        // On Windows 10 (HostBackdrop unavailable) when user wants frosted glass, enforce a readable tinted floor
+        // so desktop text behind the window does not bleed through unblurred glass.
+        if (!BlurActive && s.GlassBlur && !BlurUnderlay.IsHostBackdropSupported)
+            return Math.Max(glassAlpha, (byte)224);
+        return glassAlpha;
+    }
+
     /// <summary>
     /// Fast-path update for dragging the Glass Opacity slider at 60 FPS without rebuilding visual trees.
     /// </summary>
@@ -260,7 +298,7 @@ public static class ThemeEngine
         if (res is null || CurrentSurface != SurfaceMode.Glass) return;
 
         ResolveAccent(s, out _, out var darkTintBase);
-        byte glassAlpha = ComputeGlassTintAlpha(s.GlassOpacity, BlurActive, IsDark);
+        byte glassAlpha = ResolveEffectiveGlassAlpha(s);
         Color winTint = IsDark
             ? ColorMath.WithAlpha(darkTintBase, glassAlpha)
             : Color.FromArgb(glassAlpha, 248, 248, 250);

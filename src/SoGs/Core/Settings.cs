@@ -137,23 +137,55 @@ public sealed class Settings
     [JsonPropertyName("allowedHidVendors")]
     public HashSet<string> AllowedHidVendors { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    [JsonIgnore]
+    internal readonly object SyncLock = new();
+
     [JsonPropertyName("devices")]
     public Dictionary<string, DeviceOverride> Devices { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     [JsonPropertyName("hiddenDevices")]
     public Dictionary<string, HiddenDeviceEntry> HiddenDevices { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public bool IsHidden(string canonicalKey) => HiddenDevices.ContainsKey(canonicalKey);
+    public bool IsHidden(string canonicalKey)
+    {
+        lock (SyncLock)
+            return HiddenDevices.ContainsKey(canonicalKey);
+    }
 
-    public bool IsVendorAllowed(string vendorHex) =>
-        !string.IsNullOrWhiteSpace(vendorHex) && AllowedHidVendors.Contains(vendorHex.Trim());
+    public bool IsVendorAllowed(string vendorHex)
+    {
+        if (string.IsNullOrWhiteSpace(vendorHex)) return false;
+        lock (SyncLock)
+            return AllowedHidVendors.Contains(vendorHex.Trim());
+    }
 
     public void AllowVendor(string vendorHex)
     {
         if (string.IsNullOrWhiteSpace(vendorHex)) return;
         string clean = vendorHex.Trim().ToUpperInvariant();
         if (clean.Length == 4 && clean.All(Uri.IsHexDigit))
-            AllowedHidVendors.Add(clean);
+        {
+            lock (SyncLock)
+                AllowedHidVendors.Add(clean);
+        }
+    }
+
+    public DeviceOverride? GetDeviceOverride(string canonicalKey)
+    {
+        lock (SyncLock)
+            return Devices.TryGetValue(canonicalKey, out var ov) ? ov : null;
+    }
+
+    public void SetHidden(string canonicalKey, HiddenDeviceEntry entry)
+    {
+        lock (SyncLock)
+            HiddenDevices[canonicalKey] = entry;
+    }
+
+    public bool RemoveHidden(string canonicalKey)
+    {
+        lock (SyncLock)
+            return HiddenDevices.Remove(canonicalKey);
     }
 
     private static bool IsValidThemeId(string? id)
@@ -172,69 +204,72 @@ public sealed class Settings
 
     public void ValidateAndClamp()
     {
-        ThemeId = IsValidThemeId(ThemeId) ? ThemeId!.Trim().ToLowerInvariant() : "olympus";
-        CustomHex = SanitizeHex(CustomHex);
-        Surface = ValidSurfaces.Contains(Surface ?? "") ? Surface!.ToLowerInvariant() : "glass";
-        GlassOpacity = Math.Clamp(GlassOpacity, 20, 95);
-        Logo = ValidLogos.Contains(Logo ?? "") ? Logo!.ToLowerInvariant() : "vector";
-        BadgeStyle = ValidBadgeStyles.Contains(BadgeStyle ?? "") ? BadgeStyle!.ToLowerInvariant() : "pill";
-        ColorMode = ValidColorModes.Contains(ColorMode ?? "") ? ColorMode!.ToLowerInvariant() : "theme";
-        TrayMode = ValidTrayModes.Contains(TrayMode ?? "") ? TrayMode!.ToLowerInvariant() : "logo";
-        Language = IsValidLanguageCode(Language) ? Language!.Trim().ToLowerInvariant() : "auto";
-        LowBatteryThreshold = Math.Clamp(LowBatteryThreshold, 5, 50);
-        NotifySoundVolume = Math.Clamp(NotifySoundVolume, 10, 100);
-        NotifyPlace = ValidNotifyPlaces.Contains(NotifyPlace ?? "") ? NotifyPlace!.ToLowerInvariant() : "widget";
-        WidgetSide = string.Equals(WidgetSide, "left", StringComparison.OrdinalIgnoreCase) ? "left" : "right";
-        WidgetHandleColor = ValidHandleColors.Contains(WidgetHandleColor ?? "") ? WidgetHandleColor!.ToLowerInvariant() : "theme";
-        WidgetHandleCustomHex = SanitizeHex(WidgetHandleCustomHex);
-        WidgetMonitor ??= "";
-        WidgetOffset = double.IsFinite(WidgetOffset) ? Math.Clamp(WidgetOffset, 0.0, 1.0) : 0.44;
-        UsbRefreshMinutes = ValidUsbIntervals.Contains(UsbRefreshMinutes) ? UsbRefreshMinutes : 5;
-        PanelHotkey = HotkeySpec.Sanitize(PanelHotkey);
-
-        var cleanVendors = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (AllowedHidVendors is not null)
+        lock (SyncLock)
         {
-            foreach (var v in AllowedHidVendors)
-            {
-                if (string.IsNullOrWhiteSpace(v)) continue;
-                string trim = v.Trim().ToUpperInvariant();
-                if (trim.Length == 4 && trim.All(Uri.IsHexDigit))
-                    cleanVendors.Add(trim);
-            }
-        }
-        AllowedHidVendors = cleanVendors;
+            ThemeId = IsValidThemeId(ThemeId) ? ThemeId!.Trim().ToLowerInvariant() : "olympus";
+            CustomHex = SanitizeHex(CustomHex);
+            Surface = ValidSurfaces.Contains(Surface ?? "") ? Surface!.ToLowerInvariant() : "glass";
+            GlassOpacity = Math.Clamp(GlassOpacity, 20, 95);
+            Logo = ValidLogos.Contains(Logo ?? "") ? Logo!.ToLowerInvariant() : "vector";
+            BadgeStyle = ValidBadgeStyles.Contains(BadgeStyle ?? "") ? BadgeStyle!.ToLowerInvariant() : "pill";
+            ColorMode = ValidColorModes.Contains(ColorMode ?? "") ? ColorMode!.ToLowerInvariant() : "theme";
+            TrayMode = ValidTrayModes.Contains(TrayMode ?? "") ? TrayMode!.ToLowerInvariant() : "logo";
+            Language = IsValidLanguageCode(Language) ? Language!.Trim().ToLowerInvariant() : "auto";
+            LowBatteryThreshold = Math.Clamp(LowBatteryThreshold, 5, 50);
+            NotifySoundVolume = Math.Clamp(NotifySoundVolume, 10, 100);
+            NotifyPlace = ValidNotifyPlaces.Contains(NotifyPlace ?? "") ? NotifyPlace!.ToLowerInvariant() : "widget";
+            WidgetSide = string.Equals(WidgetSide, "left", StringComparison.OrdinalIgnoreCase) ? "left" : "right";
+            WidgetHandleColor = ValidHandleColors.Contains(WidgetHandleColor ?? "") ? WidgetHandleColor!.ToLowerInvariant() : "theme";
+            WidgetHandleCustomHex = SanitizeHex(WidgetHandleCustomHex);
+            WidgetMonitor ??= "";
+            WidgetOffset = double.IsFinite(WidgetOffset) ? Math.Clamp(WidgetOffset, 0.0, 1.0) : 0.44;
+            UsbRefreshMinutes = ValidUsbIntervals.Contains(UsbRefreshMinutes) ? UsbRefreshMinutes : 5;
+            PanelHotkey = HotkeySpec.Sanitize(PanelHotkey);
 
-        var cleanDevices = new Dictionary<string, DeviceOverride>(StringComparer.OrdinalIgnoreCase);
-        if (Devices is not null)
-        {
-            foreach (var (k, ov) in Devices)
+            var cleanVendors = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (AllowedHidVendors is not null)
             {
-                if (string.IsNullOrWhiteSpace(k) || ov is null) continue;
-                if (ov.CustomName is not null)
+                foreach (var v in AllowedHidVendors)
                 {
-                    string trimmed = ov.CustomName.Trim();
-                    ov.CustomName = trimmed.Length == 0 ? null : (trimmed.Length > 48 ? trimmed[..48] : trimmed);
+                    if (string.IsNullOrWhiteSpace(v)) continue;
+                    string trim = v.Trim().ToUpperInvariant();
+                    if (trim.Length == 4 && trim.All(Uri.IsHexDigit))
+                        cleanVendors.Add(trim);
                 }
-                if (ov.LowBatteryThreshold.HasValue)
-                    ov.LowBatteryThreshold = Math.Clamp(ov.LowBatteryThreshold.Value, 5, 50);
-                cleanDevices[k] = ov;
             }
-        }
-        Devices = cleanDevices;
+            AllowedHidVendors = cleanVendors;
 
-        var cleanHidden = new Dictionary<string, HiddenDeviceEntry>(StringComparer.OrdinalIgnoreCase);
-        if (HiddenDevices is not null)
-        {
-            foreach (var (k, entry) in HiddenDevices)
+            var cleanDevices = new Dictionary<string, DeviceOverride>(StringComparer.OrdinalIgnoreCase);
+            if (Devices is not null)
             {
-                if (string.IsNullOrWhiteSpace(k) || entry is null) continue;
-                string safeKey = string.IsNullOrWhiteSpace(entry.CanonicalKey) ? k : entry.CanonicalKey;
-                string safeName = string.IsNullOrWhiteSpace(entry.FriendlyName) ? safeKey : entry.FriendlyName.Trim();
-                cleanHidden[k] = entry with { CanonicalKey = safeKey, FriendlyName = safeName };
+                foreach (var (k, ov) in Devices)
+                {
+                    if (string.IsNullOrWhiteSpace(k) || ov is null) continue;
+                    if (ov.CustomName is not null)
+                    {
+                        string trimmed = ov.CustomName.Trim();
+                        ov.CustomName = trimmed.Length == 0 ? null : (trimmed.Length > 48 ? trimmed[..48] : trimmed);
+                    }
+                    if (ov.LowBatteryThreshold.HasValue)
+                        ov.LowBatteryThreshold = Math.Clamp(ov.LowBatteryThreshold.Value, 5, 50);
+                    cleanDevices[k] = ov;
+                }
             }
+            Devices = cleanDevices;
+
+            var cleanHidden = new Dictionary<string, HiddenDeviceEntry>(StringComparer.OrdinalIgnoreCase);
+            if (HiddenDevices is not null)
+            {
+                foreach (var (k, entry) in HiddenDevices)
+                {
+                    if (string.IsNullOrWhiteSpace(k) || entry is null) continue;
+                    string safeKey = string.IsNullOrWhiteSpace(entry.CanonicalKey) ? k : entry.CanonicalKey;
+                    string safeName = string.IsNullOrWhiteSpace(entry.FriendlyName) ? safeKey : entry.FriendlyName.Trim();
+                    cleanHidden[k] = entry with { CanonicalKey = safeKey, FriendlyName = safeName };
+                }
+            }
+            HiddenDevices = cleanHidden;
         }
-        HiddenDevices = cleanHidden;
     }
 
     public static string SanitizeHex(string? hex)
@@ -253,7 +288,8 @@ public sealed class Settings
         {
             if (File.Exists(target))
             {
-                var parsed = JsonSerializer.Deserialize<Settings>(File.ReadAllText(target), JsonOptions);
+                string raw = AppPaths.ReadAllTextWithRetry(target);
+                var parsed = JsonSerializer.Deserialize<Settings>(raw, JsonOptions);
                 if (parsed is not null)
                 {
                     parsed.ValidateAndClamp();
@@ -273,11 +309,16 @@ public sealed class Settings
 
     public void Save(string? path = null)
     {
-        ValidateAndClamp();
         string target = path ?? AppPaths.SettingsFile;
         try
         {
-            AppPaths.WriteAtomic(target, JsonSerializer.Serialize(this, JsonOptions));
+            string json;
+            lock (SyncLock)
+            {
+                ValidateAndClamp();
+                json = JsonSerializer.Serialize(this, JsonOptions);
+            }
+            AppPaths.WriteAtomic(target, json);
         }
         catch (Exception ex)
         {

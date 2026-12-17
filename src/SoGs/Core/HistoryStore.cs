@@ -44,10 +44,25 @@ public sealed class HistoryStore
             if (list.Count > 0)
             {
                 var last = list[^1];
-                if (ts < last.TimestampUtc) return false;
-                bool sameState = last.Percent == pct && last.IsCharging == reading.IsCharging;
-                if (sameState && (ts - last.TimestampUtc) < MinDuplicateSpacing)
-                    return false;
+                if (ts < last.TimestampUtc)
+                {
+                    // Guard against backward OS clock steps (dual-boot / NTP) or ahead-of-clock BT timestamps:
+                    // drop future-skewed samples instead of freezing history for up to 24 hours.
+                    if ((last.TimestampUtc - ts) > TimeSpan.FromMinutes(2))
+                        list.RemoveAll(s => s is null || s.TimestampUtc > ts);
+                    else
+                        return false;
+                }
+
+                if (list.Count > 0)
+                {
+                    last = list[^1];
+                    bool sameState = last.Percent == pct
+                                     && last.IsCharging == reading.IsCharging
+                                     && last.Connection == reading.Connection;
+                    if (sameState && (ts - last.TimestampUtc) < MinDuplicateSpacing)
+                        return false;
+                }
             }
 
             list.Add(new HistorySample(ts, pct, reading.IsCharging, reading.Connection));
@@ -85,7 +100,7 @@ public sealed class HistoryStore
         {
             if (File.Exists(target))
             {
-                var loaded = JsonSerializer.Deserialize<HistoryStore>(File.ReadAllText(target), JsonOptions);
+                var loaded = JsonSerializer.Deserialize<HistoryStore>(AppPaths.ReadAllTextWithRetry(target), JsonOptions);
                 if (loaded?.Series is not null)
                 {
                     var clean = new Dictionary<string, List<HistorySample>>(StringComparer.OrdinalIgnoreCase);
@@ -123,6 +138,8 @@ public sealed class HistoryStore
             string json;
             lock (_sync)
             {
+                foreach (var emptyKey in Series.Where(kv => kv.Value is null || kv.Value.Count == 0).Select(kv => kv.Key).ToList())
+                    Series.Remove(emptyKey);
                 json = JsonSerializer.Serialize(this, JsonOptions);
             }
             AppPaths.WriteAtomic(target, json);

@@ -11,7 +11,7 @@ namespace SoGs.Interop;
 /// </summary>
 public static class HidGate
 {
-    public const int MaxAsksPerTurn = 48;
+    public const int MaxAsksPerTurn = 96;
     private static readonly object AskLock = new();
     private static int _asksThisTurn;
 
@@ -68,7 +68,10 @@ public static class HidGate
         if (sendCol.OutputLen < request.Length) return null;
 
         if (Interlocked.Increment(ref _asksThisTurn) > MaxAsksPerTurn)
+        {
+            Log.Write($"HidGate: cap of {MaxAsksPerTurn} asks reached during AskMulti({sendCol.HardwareId}).");
             return null;
+        }
 
         var validListen = listenCols
             .Where(c => CanAsk(c) && c.InputLen > 0)
@@ -131,44 +134,81 @@ public static class HidGate
             if (!WriteOverlapped(sendHandle, outBuf, TimeSpan.FromMilliseconds(Math.Min(1000, timeout.TotalMilliseconds))))
                 return null;
 
-            using var cts = new CancellationTokenSource(timeout);
+            IntPtr cancelEvt = CreateEvent(IntPtr.Zero, manualReset: true, initialState: false, IntPtr.Zero);
+            if (cancelEvt == IntPtr.Zero) return null;
+
             byte[]? matched = null;
-            var signal = new ManualResetEventSlim(false);
-            var tasks = new List<Task>(handles.Count);
+            using var signal = new ManualResetEventSlim(false);
+            var taskMap = new List<(IntPtr Handle, Task Task)>(handles.Count);
+            int cancelled = 0;
 
-            foreach (var (col, h) in handles)
+            try
             {
-                if (col.InputLen <= 0) continue;
-                var colCopy = col;
-                var hCopy = h;
-                tasks.Add(Task.Run(() =>
+                foreach (var (col, h) in handles)
                 {
-                    var sw = Stopwatch.StartNew();
-                    int skipped = 0;
-                    while (!cts.IsCancellationRequested && sw.Elapsed < timeout && skipped < 32)
+                    if (col.InputLen <= 0) continue;
+                    var colCopy = col;
+                    var hCopy = h;
+                    var t = Task.Run(() =>
                     {
-                        var remaining = timeout - sw.Elapsed;
-                        if (remaining <= TimeSpan.Zero) break;
-                        var reply = ReadOverlapped(hCopy, colCopy.InputLen, TimeSpan.FromMilliseconds(Math.Min(200, remaining.TotalMilliseconds)));
-                        if (reply is null) continue;
-                        if (matcher(reply))
+                        var sw = Stopwatch.StartNew();
+                        int skipped = 0;
+                        while (Volatile.Read(ref cancelled) == 0 && sw.Elapsed < timeout && skipped < 32)
                         {
-                            if (Interlocked.CompareExchange(ref matched, reply, null) is null)
+                            var remaining = timeout - sw.Elapsed;
+                            if (remaining <= TimeSpan.Zero) break;
+                            var reply = ReadOverlapped(hCopy, colCopy.InputLen, remaining, cancelEvt);
+                            if (reply is null) break;
+                            if (matcher(reply))
                             {
-                                signal.Set();
-                                cts.Cancel();
+                                if (Interlocked.CompareExchange(ref matched, reply, null) is null)
+                                {
+                                    Interlocked.Exchange(ref cancelled, 1);
+                                    SetEvent(cancelEvt);
+                                    signal.Set();
+                                }
+                                return;
                             }
-                            return;
+                            skipped++;
                         }
-                        skipped++;
-                    }
-                }));
-            }
+                    });
+                    taskMap.Add((h, t));
+                }
 
-            signal.Wait(timeout);
-            try { cts.Cancel(); } catch { }
-            Task.WaitAll(tasks.ToArray(), TimeSpan.FromMilliseconds(600));
-            return matched;
+                signal.Wait(timeout);
+                Interlocked.Exchange(ref cancelled, 1);
+                SetEvent(cancelEvt);
+
+                // Cancel pending I/O on sibling handles and wait before closing so no live task ever touches a reused OS handle.
+                foreach (var (h, t) in taskMap)
+                {
+                    if (!t.IsCompleted)
+                        CancelIoEx(h, IntPtr.Zero);
+                }
+
+                Task.WaitAll(taskMap.Select(x => x.Task).ToArray(), TimeSpan.FromMilliseconds(900));
+
+                // Close only handles whose reader tasks have cleanly exited; never close a handle still referenced by a hung driver thread.
+                var hungHandles = new HashSet<IntPtr>();
+                foreach (var (h, t) in taskMap)
+                {
+                    if (!t.IsCompleted)
+                    {
+                        hungHandles.Add(h);
+                        Log.Write($"HidGate.AskMulti({sendCol.HardwareId}): deferring CloseHandle for unresponsive HID driver task.");
+                    }
+                }
+                if (hungHandles.Count > 0)
+                    handles.RemoveAll(x => hungHandles.Contains(x.Handle));
+
+                return matched;
+            }
+            finally
+            {
+                // Only close cancelEvt once all reader tasks have stopped referencing it.
+                if (taskMap.All(x => x.Task.IsCompleted))
+                    CloseHandle(cancelEvt);
+            }
         }
         catch (Exception ex)
         {
@@ -251,13 +291,12 @@ public static class HidGate
                 if (wait != WAIT_OBJECT_0)
                 {
                     CancelIoEx(handle, ovPtr);
-                    // Wait unconditionally for kernel IRP cancellation before releasing pinned buffer/OVERLAPPED.
-                    GetOverlappedResult(handle, ovPtr, out _, wait: true);
+                    GetOverlappedResultEx(handle, ovPtr, out _, 300, alertable: false);
                     return false;
                 }
-                return GetOverlappedResult(handle, ovPtr, out _, wait: true);
+                return GetOverlappedResultEx(handle, ovPtr, out _, 300, alertable: false);
             }
-            return GetOverlappedResult(handle, ovPtr, out _, wait: true);
+            return GetOverlappedResultEx(handle, ovPtr, out _, 300, alertable: false);
         }
         finally
         {
@@ -267,7 +306,7 @@ public static class HidGate
         }
     }
 
-    internal static byte[]? ReadOverlapped(IntPtr handle, int length, TimeSpan timeout)
+    internal static byte[]? ReadOverlapped(IntPtr handle, int length, TimeSpan timeout, IntPtr cancelEvent = default)
     {
         IntPtr evt = CreateEvent(IntPtr.Zero, manualReset: true, initialState: false, IntPtr.Zero);
         if (evt == IntPtr.Zero) return null;
@@ -275,6 +314,7 @@ public static class HidGate
         var buf = new byte[length];
         var bufPin = GCHandle.Alloc(buf, GCHandleType.Pinned);
         IntPtr ovPtr = Marshal.AllocHGlobal(Marshal.SizeOf<OverlappedData>());
+        bool safeToFree = true;
         try
         {
             Marshal.StructureToPtr(new OverlappedData { EventHandle = evt }, ovPtr, fDeleteOld: false);
@@ -283,19 +323,25 @@ public static class HidGate
             if (!ok)
             {
                 if (Marshal.GetLastWin32Error() != ERROR_IO_PENDING) return null;
-                uint wait = WaitForSingleObject(evt, (uint)Math.Max(1, timeout.TotalMilliseconds));
+                uint waitMs = (uint)Math.Max(1, timeout.TotalMilliseconds);
+                uint wait = cancelEvent != IntPtr.Zero
+                    ? WaitForMultipleObjects(2, new[] { evt, cancelEvent }, waitAll: false, waitMs)
+                    : WaitForSingleObject(evt, waitMs);
                 if (wait != WAIT_OBJECT_0)
                 {
                     CancelIoEx(handle, ovPtr);
-                    // Wait unconditionally for kernel IRP cancellation before releasing pinned buffer/OVERLAPPED.
-                    GetOverlappedResult(handle, ovPtr, out _, wait: true);
+                    if (!GetOverlappedResultEx(handle, ovPtr, out _, 300, alertable: false)
+                        && Marshal.GetLastWin32Error() == 258) // WAIT_TIMEOUT — kernel IRP still owns buffer/OVERLAPPED
+                    {
+                        safeToFree = false;
+                    }
                     return null;
                 }
-                if (!GetOverlappedResult(handle, ovPtr, out read, wait: true)) return null;
+                if (!GetOverlappedResultEx(handle, ovPtr, out read, 300, alertable: false)) return null;
             }
             else
             {
-                if (!GetOverlappedResult(handle, ovPtr, out read, wait: true)) return null;
+                if (!GetOverlappedResultEx(handle, ovPtr, out read, 300, alertable: false)) return null;
             }
 
             if (read == 0) return null;
@@ -303,9 +349,12 @@ public static class HidGate
         }
         finally
         {
-            Marshal.FreeHGlobal(ovPtr);
-            if (bufPin.IsAllocated) bufPin.Free();
-            CloseHandle(evt);
+            if (safeToFree)
+            {
+                Marshal.FreeHGlobal(ovPtr);
+                if (bufPin.IsAllocated) bufPin.Free();
+                CloseHandle(evt);
+            }
         }
     }
 }

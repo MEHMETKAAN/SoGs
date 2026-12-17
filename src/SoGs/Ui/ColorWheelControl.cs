@@ -93,9 +93,10 @@ public sealed class ColorWheelControl : FrameworkElement
 
         dc.DrawImage(_wheelBitmap, new Rect(0, 0, size, size));
 
-        // Subtle outer rim
+        // Subtle outer rim (theme-aware so it stays crisp on Light Mode too)
         double radius = size / 2.0;
-        var rimPen = new Pen(new SolidColorBrush(Color.FromArgb(65, 255, 255, 255)), 1.0);
+        var rimColor = ThemeEngine.IsDark ? Color.FromArgb(65, 255, 255, 255) : Color.FromArgb(55, 0, 0, 0);
+        var rimPen = new Pen(new SolidColorBrush(rimColor), 1.0);
         rimPen.Freeze();
         dc.DrawEllipse(null, rimPen, new Point(radius, radius), radius - 0.5, radius - 0.5);
 
@@ -137,6 +138,12 @@ public sealed class ColorWheelControl : FrameworkElement
             _dragging = false;
             ReleaseMouseCapture();
         }
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        _dragging = false;
     }
 
     private void UpdateFromPoint(Point pt)

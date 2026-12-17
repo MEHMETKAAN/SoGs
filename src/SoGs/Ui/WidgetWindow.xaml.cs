@@ -29,9 +29,9 @@ public partial class WidgetWindow : Window
     private bool _wasExpanded;
     private bool _animatingOut;
     private int _animSeq;
-    private Point _dragStartScreen;
-    private double _dragStartLeft;
-    private double _dragStartTop;
+    private System.Drawing.Point _dragStartCursorPhys;
+    private NativeWindow.RectPx _dragStartWinRectPhys;
+    private readonly Action _onThemeChanged;
 
     // Deliberate 2-stage hover timings: Stage 1 compact rings hold 680ms before Stage 2 full card opens.
     private readonly DispatcherTimer _expandDelay = new() { Interval = TimeSpan.FromMilliseconds(680) };
@@ -45,7 +45,7 @@ public partial class WidgetWindow : Window
     public event Action? PositionChanged;
 
     public IntPtr WindowHandle => _hwnd;
-    public bool CanShowWidgetNotice => !_fullscreenHidden && !FullscreenDetector.IsFullscreenActive(_hwnd);
+    public bool CanShowWidgetNotice => !_fullscreenHidden && !FullscreenDetector.IsFullscreenActive(_hwnd, default, _hwnd);
 
     public WidgetWindow(Settings settings)
     {
@@ -104,13 +104,23 @@ public partial class WidgetWindow : Window
             _fullscreenPoll.Start();
         };
         SizeChanged += (_, _) => { if (!_dragging) Place(); _blur?.Sync(); };
-        DpiChanged += (_, _) => { if (!_dragging) Place(); _blur?.Sync(); };
+        DpiChanged += (_, _) => { if (!_dragging) Place(); SyncChrome(); };
+        CardBorder.LostMouseCapture += (_, _) => { if (_dragging) FinishDrag(); };
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
-        ThemeEngine.Changed += () => Dispatcher.Invoke(RefreshVisuals);
+        _onThemeChanged = () =>
+        {
+            if (Dispatcher.HasShutdownStarted) return;
+            Dispatcher.BeginInvoke(RefreshVisuals);
+        };
+        ThemeEngine.Changed += _onThemeChanged;
         Closed += (_, _) =>
         {
             SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
+            ThemeEngine.Changed -= _onThemeChanged;
             _fullscreenPoll.Stop();
+            _expandDelay.Stop();
+            _collapseDelay.Stop();
+            _noticeTimer.Stop();
         };
 
         MouseEnter += (_, _) =>
@@ -164,6 +174,8 @@ public partial class WidgetWindow : Window
     {
         _devices = devices;
         if (lastReadUtc.HasValue) _lastReadUtc = lastReadUtc;
+        // Skip visual tree rebuilds when widget is completely hidden and not displaying a toast/demo.
+        if (!_settings.WidgetEnabled && !_showingToast && !_tourDemoActive) return;
         if (Dispatcher.CheckAccess()) RenderState();
         else Dispatcher.Invoke(RenderState);
     }
@@ -203,7 +215,7 @@ public partial class WidgetWindow : Window
             return;
         }
 
-        _fullscreenHidden = FullscreenDetector.IsFullscreenActive(_hwnd);
+        _fullscreenHidden = FullscreenDetector.IsFullscreenActive(_hwnd, default, _hwnd);
         if (_fullscreenHidden)
         {
             Hide();
@@ -255,9 +267,9 @@ public partial class WidgetWindow : Window
 
             Color ringCol = notice.Kind switch
             {
-                NoticeKind.LowBattery => Color.FromRgb(0xFF, 0x54, 0x66),
-                NoticeKind.FullCharge => Color.FromRgb(0x9E, 0xE3, 0x6B),
-                NoticeKind.Disconnected => Color.FromArgb(165, 195, 195, 208),
+                NoticeKind.LowBattery => ThemeEngine.IsDark ? Color.FromRgb(0xFF, 0x54, 0x66) : Color.FromRgb(0xC4, 0x2B, 0x1C),
+                NoticeKind.FullCharge => ThemeEngine.IsDark ? Color.FromRgb(0x9E, 0xE3, 0x6B) : Color.FromRgb(0x3B, 0x7A, 0x1E),
+                NoticeKind.Disconnected => ThemeEngine.IsDark ? Color.FromArgb(165, 195, 195, 208) : Color.FromArgb(165, 95, 95, 110),
                 _ => ThemeEngine.AccentColor,
             };
 
@@ -294,6 +306,8 @@ public partial class WidgetWindow : Window
             else
                 _blur?.HideImmediate();
 
+            ToastCard.BeginAnimation(OpacityProperty, null);
+            ToastTranslate.BeginAnimation(TranslateTransform.XProperty, null);
             ToastCard.Opacity = 0;
             ToastTranslate.X = edgeShift;
             ToastCard.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)) { EasingFunction = UiMotion.EaseOut });
@@ -324,6 +338,8 @@ public partial class WidgetWindow : Window
             if (seq != _animSeq) return;
             _showingToast = false;
             _blur?.HideImmediate();
+            ToastCard.BeginAnimation(OpacityProperty, null);
+            ToastTranslate.BeginAnimation(TranslateTransform.XProperty, null);
             ToastCard.Visibility = Visibility.Collapsed;
             ToastCard.Opacity = 1;
             ToastTranslate.X = 0;
@@ -368,6 +384,8 @@ public partial class WidgetWindow : Window
             _expanded = false;
             _revealed = false;
             _blur?.HideImmediate();
+            CardBorder.BeginAnimation(OpacityProperty, null);
+            CardTranslate.BeginAnimation(TranslateTransform.XProperty, null);
             CardBorder.Opacity = 1;
             CardTranslate.X = 0;
             RenderState();
@@ -381,7 +399,7 @@ public partial class WidgetWindow : Window
     private void CheckFullscreen()
     {
         if ((!_settings.WidgetEnabled && !_showingToast) || _tourDemoActive) return;
-        bool fs = FullscreenDetector.IsFullscreenActive(_hwnd);
+        bool fs = FullscreenDetector.IsFullscreenActive(_hwnd, default, _hwnd);
         if (fs == _fullscreenHidden && !(fs && _showingToast)) return;
         _fullscreenHidden = fs;
         if (fs)
@@ -392,6 +410,8 @@ public partial class WidgetWindow : Window
                 _noticeTimer.Stop();
                 _showingToast = false;
                 _temporaryToastOnly = false;
+                ToastCard.BeginAnimation(OpacityProperty, null);
+                ToastTranslate.BeginAnimation(TranslateTransform.XProperty, null);
                 ToastCard.Visibility = Visibility.Collapsed;
                 ToastCard.Opacity = 1;
                 ToastTranslate.X = 0;
@@ -478,6 +498,8 @@ public partial class WidgetWindow : Window
         else
             _blur?.HideImmediate();
 
+        CardBorder.BeginAnimation(OpacityProperty, null);
+        CardTranslate.BeginAnimation(TranslateTransform.XProperty, null);
         CardBorder.Opacity = 0;
         CardTranslate.X = startX;
         CardBorder.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)) { EasingFunction = UiMotion.EaseOut });
@@ -635,6 +657,13 @@ public partial class WidgetWindow : Window
         double w = ActualWidth > 4 ? ActualWidth : 52;
         double h = ActualHeight > 4 ? ActualHeight : 140;
         double inset = AutoHideHandle.Visibility == Visibility.Visible ? 2 : 6;
+        if (_hwnd != IntPtr.Zero)
+        {
+            var mon = PlacementMath.SelectSavedOrPrimary(monitors, _settings.WidgetMonitor);
+            var (xPx, yPx) = PlacementMath.PlaceEdgeWidgetPx(mon, _settings.WidgetSide, _settings.WidgetOffset, w, h, dipEdgeInset: inset);
+            NativeWindow.MoveWindowPx(_hwnd, xPx, yPx);
+            return;
+        }
         var pt = PlacementMath.PlaceEdgeWidget(monitors, _settings.WidgetMonitor, _settings.WidgetSide, _settings.WidgetOffset, w, h, edgeInset: inset);
         Left = pt.X;
         Top = pt.Y;
@@ -649,7 +678,16 @@ public partial class WidgetWindow : Window
         _blur?.Update(corner * dpi, showBlur ? 1.0 : 0.0);
     }
 
-    private void OnDisplayChanged(object? sender, EventArgs e) => Dispatcher.Invoke(Place);
+    private void OnDisplayChanged(object? sender, EventArgs e)
+    {
+        if (Dispatcher.HasShutdownStarted) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (Dispatcher.HasShutdownStarted) return;
+            Place();
+            SyncChrome();
+        });
+    }
 
     private void OnCardMouseDown(object sender, MouseButtonEventArgs e)
     {
@@ -658,47 +696,73 @@ public partial class WidgetWindow : Window
         _dragging = true;
         _expandDelay.Stop();
         _collapseDelay.Stop();
-        _dragStartScreen = PointToScreen(e.GetPosition(this));
-        _dragStartLeft = Left;
-        _dragStartTop = Top;
+        _dragStartCursorPhys = System.Windows.Forms.Cursor.Position;
+        if (_hwnd != IntPtr.Zero && NativeWindow.GetWindowRect(_hwnd, out var rect))
+        {
+            _dragStartWinRectPhys = rect;
+        }
+        else
+        {
+            var dpi = VisualTreeHelper.GetDpi(this);
+            _dragStartWinRectPhys = new NativeWindow.RectPx
+            {
+                Left = (int)Math.Round(Left * dpi.DpiScaleX),
+                Top = (int)Math.Round(Top * dpi.DpiScaleY),
+            };
+        }
         CardBorder.CaptureMouse();
     }
 
     private void OnCardMouseMove(object sender, MouseEventArgs e)
     {
         if (!_dragging) return;
-        var cur = PointToScreen(e.GetPosition(this));
-        var dpi = VisualTreeHelper.GetDpi(this);
-        double dx = (cur.X - _dragStartScreen.X) / dpi.DpiScaleX;
-        double dy = (cur.Y - _dragStartScreen.Y) / dpi.DpiScaleY;
-        // Smooth free 2D drag across the desktop so dropping nearer left or right snaps naturally!
-        Left = _dragStartLeft + dx;
-        Top = _dragStartTop + dy;
+        var cur = System.Windows.Forms.Cursor.Position;
+        int newX = _dragStartWinRectPhys.Left + (cur.X - _dragStartCursorPhys.X);
+        int newY = _dragStartWinRectPhys.Top + (cur.Y - _dragStartCursorPhys.Y);
+        // Move in physical screen pixels so dragging across mixed-DPI monitor seams never jumps or oscillates.
+        if (_hwnd != IntPtr.Zero)
+        {
+            NativeWindow.MoveWindowPx(_hwnd, newX, newY);
+            _blur?.Sync();
+        }
     }
 
     private void OnCardMouseUp(object sender, MouseButtonEventArgs e)
     {
         if (!_dragging) return;
+        FinishDrag();
+    }
+
+    private void FinishDrag()
+    {
+        if (!_dragging) return;
         _dragging = false;
-        CardBorder.ReleaseMouseCapture();
+        if (CardBorder.IsMouseCaptured)
+            CardBorder.ReleaseMouseCapture();
 
-        var cur = PointToScreen(e.GetPosition(this));
-        var dpi = VisualTreeHelper.GetDpi(this);
-        var monitors = PlacementMath.GetCurrentMonitors(dpi.DpiScaleX, dpi.DpiScaleY);
-        double dipX = cur.X / dpi.DpiScaleX;
-        double dipY = cur.Y / dpi.DpiScaleY;
-
-        var mon = monitors.FirstOrDefault(m => m.WorkAreaDips.Contains(new Point(dipX, dipY)))
-                  ?? monitors.FirstOrDefault(m => m.IsPrimary);
+        var cur = System.Windows.Forms.Cursor.Position;
+        var monitors = PlacementMath.GetCurrentMonitors();
+        // Hit-test monitor physical BoundsPx so releasing over a secondary monitor's taskbar keeps it on that display.
+        var mon = PlacementMath.SelectMonitorForPointPx(monitors, cur.X, cur.Y);
         if (mon is not null)
         {
             _settings.WidgetMonitor = mon.DeviceName;
-            double midX = mon.WorkAreaDips.Left + mon.WorkAreaDips.Width / 2.0;
-            // Snap cleanly to left edge if released on the left half of the screen, right edge otherwise.
-            double centerWidgetX = Left + ActualWidth / 2.0;
+            Rect waPx = mon.WorkAreaPx ?? mon.BoundsPx ?? mon.WorkAreaDips;
+            double midX = waPx.Left + waPx.Width / 2.0;
+
+            double centerWidgetX = cur.X;
+            double winTop = cur.Y;
+            double winH = Math.Max(40.0, ActualHeight * mon.DpiScaleY);
+            if (_hwnd != IntPtr.Zero && NativeWindow.GetWindowRect(_hwnd, out var rect))
+            {
+                centerWidgetX = (rect.Left + rect.Right) / 2.0;
+                winTop = rect.Top;
+                winH = Math.Max(40.0, rect.Bottom - rect.Top);
+            }
+
             _settings.WidgetSide = centerWidgetX < midX ? "left" : "right";
-            double maxY = Math.Max(1.0, mon.WorkAreaDips.Height - Math.Max(40, ActualHeight));
-            _settings.WidgetOffset = Math.Clamp((Top - mon.WorkAreaDips.Top) / maxY, 0.0, 1.0);
+            double maxY = Math.Max(1.0, waPx.Height - winH);
+            _settings.WidgetOffset = Math.Clamp((winTop - waPx.Top) / maxY, 0.0, 1.0);
             _settings.Save();
             PositionChanged?.Invoke();
         }

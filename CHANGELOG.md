@@ -1,5 +1,24 @@
 # Sürüm Geçmişi (Changelog)
 
+## v1.3.2 — Kapsamlı Kararlılık, Windows 10/11, Karma DPI & Donanım Sertleştirmesi (2026-12-17)
+
+### Kritik Güncelleyici, Başlangıç & Yaşam Döngüsü Onarımları
+- **Türkçe Kullanıcı Adı & Klasör Güncelleyici Düzeltmesi (`UpdateService.cs`):** Yerinde güncelleme betiği (`apply-update.ps1`) artık **UTF-8 BOM** ile yazılarak Windows PowerShell 5.1'de Türkçe karakter içeren yollarda (`Masaüstü`, `İndirilenler`, `Ömer`, `Çağrı`…) yaşanan bozulma tamamen giderildi. Atomik `.bak` yedeğiyle değişim, 18 saniyeye kadar antivirüs kilidi beklemesi, hata durumunda eski `.exe`'yi geri açma, 30 sn ağ akış zaman aşımı, eşzamanlı indirme kilidi ve sürüm türü (`Portable`/`Lightweight`) koruması eklendi.
+- **Zombi Süreç Koruması, Hızlı Başlatma & AV Kilidi Dayanıklılığı:** Açılış tamamlanmadan oluşan kritik hatalarda uygulama artık arka planda Mutex tutan görünmez süreç bırakmaz; Windows Hızlı Başlatma'da (Fast Startup) tepsi simgesi `TaskbarCreated` erken kancası ve kabuk doğrulamasıyla korunur; `.zip` içi geçici (`%TEMP%`) klasörlerden yanlışlıkla otomatik başlatma kaydı engellenip Ayarlar'da açık uyarı gösterilir. Atomik dosya okuma/yazma antivirüs kilitlerine karşı yeniden deneme (backoff) kazandı; `cache.json` yalnızca veri gerçekten değiştiğinde diske yazılır.
+- **Uyku/Uyanma, Kapanış & Ses Dondurma Koruması:** Bilgisayar uykudan uyandığında (`PowerModeChanged`) cihazlar anında yenilenir; ses çalma arayüz iş parçacığını asla dondurmamak için arka plan iş parçacığına alındı; `sogs.log` artık `InnerException` ve temiz yığın izi kaydeder.
+
+### Windows 10, Karma DPI Çoklu Monitör, Açık Tema & 7 Dil Arayüz Düzeltmeleri
+- **Windows 10 & Saydamlık Kapalı Koruması (`BlurUnderlay.cs`, `NativeWindow.cs`, `ThemeEngine.cs`):** Windows 11'e özgü `HostBackdropBrush` artık Windows 10'da devre dışı bırakılarak pencerelerin arkasında oluşan opak siyah kutu sorunu tamamen çözüldü. Katmanlı WPF pencerelerinde Mica kenar bozulması kaldırıldı; Windows *"Saydamlık efektleri"* kapalıyken veya Yüksek Karşıtlık açıkken pencereler okunaklı `Solid` yüzeye geçer.
+- **Karma DPI Çoklu Monitör & Akıcı Animasyonlar (`PlacementMath.cs`, `PanelWindow`, `WidgetWindow`):** Monitör başına gerçek `GetDpiForMonitor` ölçeklemesi ve fiziksel piksel sürükleme/yerleşim sayesinde farklı ölçekli (%150 + %100) çift monitörde panelin ekran dışına taşması ve kenar widget'ının sınırda zıplaması giderildi. Tepsi simgesine tıklandığında açık panelin kapanıp geri sıçraması, `HoldEnd` animasyon takılmaları, kapalı pencerede 60 FPS şarj animasyonu ve açık açılır menülerin 15 sn yenilemede kapanması düzeltildi.
+- **Küçük / Yüksek DPI Ekranlar, Açık Tema & 7 Dil Uyumluluğu:** Ayarlar, Panel, İlk Kurulum ve Cihaz Bildir pencereleri küçük ve %150–%200 ölçekli ekranlarda çalışma alanına dinamik sığar; 7 dildeki metin taşmaları, Açık Tema & açık görev çubuğu kontrastları ve `TrayIconRenderer` GDI+ kaynak sızıntıları giderildi.
+
+### Donanım Sağlayıcıları & Tam Ekran İyileştirmeleri
+- **SteelSeries, Logitech, Standart HID, Bluetooth & Xbox:**
+  - **SteelSeries Rival 3 / Rival 650 Wireless** paket eşleyici hatası çözüldü; **Arctis Nova Pro / 1 / 7** sıkı paket filtresi ve kapalı kulaklık `%0` koruması eklendi.
+  - **Logitech HID++ 2.0:** Slot 1 uykudayken Slot 2–6 taraması devam eder; yalnızca uzun koleksiyonlu alıcılar, çift fiziksel alıcı ayrımı, kilitli slot önbelleği ve `HidGate` güvenli handle yaşam döngüsü eklendi.
+  - **Standart HID & Bluetooth:** Katalog cihazları ve BLE HOGP kopya kartları engellendi, zaman aşımlı IOCTL okuma eklendi; çift-mod Classic+BLE cihazlar bağlı algılanır; `"Xbox Wireless Controller"` artık DualSense ile karışmaz; **Arctis Nova 3/5/7/Pro/GameBuds** Bluetooth eşleştirmeleri eklendi; hayalet XInput slotu ve sahte `Full` raporu düzeltildi.
+- **Monitör Duyarlı Tam Ekran & GitHub Cihaz Botu:** 2. monitörde tam ekran video izlerken 1. monitördeki widget/bildirimler gizlenmez; Wallpaper Engine / Lively / Rainmeter oyun sanılmaz. GitHub otomatik cihaz botundaki PowerShell BOM hatası (`pwsh`) giderildi.
+
 ## v1.3.1 — Windows ile Başlatma Onarımı, 5 Yeni Topluluk Dili & Tepsi Menüsü Cilası (2026-12-16)
 
 ### Kritik Düzeltmeler

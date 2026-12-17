@@ -302,10 +302,10 @@ public static class DeviceCatalog
         {
             if (File.Exists(path))
             {
-                string json = File.ReadAllText(path);
+                string json = AppPaths.ReadAllTextWithRetry(path);
                 if (TryParseAndValidate(json, out var cached, out _)
                     && cached is not null
-                    && cached.CatalogVersion >= bundled.CatalogVersion)
+                    && cached.CatalogVersion > bundled.CatalogVersion)
                 {
                     return cached;
                 }

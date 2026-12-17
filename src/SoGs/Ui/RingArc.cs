@@ -45,7 +45,8 @@ public sealed class RingArc : FrameworkElement
         double radius = (size - stroke) / 2.0;
         var center = new Point(ActualWidth / 2.0, ActualHeight / 2.0);
 
-        var trackPen = new Pen(new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)), stroke);
+        var trackColor = ThemeEngine.IsDark ? Color.FromArgb(40, 255, 255, 255) : Color.FromArgb(34, 0, 0, 0);
+        var trackPen = new Pen(new SolidColorBrush(trackColor), stroke);
         trackPen.Freeze();
         dc.DrawEllipse(null, trackPen, center, radius, radius);
 

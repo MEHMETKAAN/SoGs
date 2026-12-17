@@ -23,6 +23,7 @@ public partial class SettingsWindow : Window
     private bool _pendingSave;
     private bool _pendingAppearanceBroadcast;
     private bool _pendingGeneralBroadcast;
+    private readonly Action _onThemeChanged;
 
     public event Action? AppearanceChanged;
     public event Action? GeneralSettingsChanged;
@@ -61,6 +62,12 @@ public partial class SettingsWindow : Window
         SourceInitialized += (_, _) =>
         {
             _blur = BlurUnderlay.Attach(this);
+            FitToWorkArea();
+            SyncChrome();
+        };
+        DpiChanged += (_, _) =>
+        {
+            FitToWorkArea();
             SyncChrome();
         };
         Closing += (_, e) =>
@@ -72,21 +79,32 @@ public partial class SettingsWindow : Window
             Hide();
             _blur?.Sync();
         };
+        Closed += (_, _) =>
+        {
+            ThemeEngine.Changed -= _onThemeChanged;
+            _saveDebounce.Stop();
+        };
         Deactivated += (_, _) => StopHotkeyRecording();
         PreviewKeyDown += OnWindowPreviewKeyDown;
-        ThemeEngine.Changed += () => Dispatcher.Invoke(() =>
+        _onThemeChanged = () =>
         {
-            SyncChrome();
-            UpdateGlassControlsVisibility();
-            if (_suppressFullRebuild)
+            if (Dispatcher.HasShutdownStarted) return;
+            Dispatcher.BeginInvoke(() =>
             {
-                RenderLivePreviewCard();
-            }
-            else
-            {
-                RefreshPreviewAndSelectors();
-            }
-        });
+                if (Dispatcher.HasShutdownStarted) return;
+                SyncChrome();
+                UpdateGlassControlsVisibility();
+                if (_suppressFullRebuild)
+                {
+                    RenderLivePreviewCard();
+                }
+                else
+                {
+                    RefreshPreviewAndSelectors();
+                }
+            });
+        };
+        ThemeEngine.Changed += _onThemeChanged;
 
         SyncFromSettings();
     }
@@ -107,7 +125,7 @@ public partial class SettingsWindow : Window
         _saveDebounce.Start();
     }
 
-    public void FlushPendingSave()
+    public void FlushPendingSave(bool broadcast = true)
     {
         _saveDebounce.Stop();
         if (!_pendingSave) return;
@@ -117,6 +135,7 @@ public partial class SettingsWindow : Window
         _pendingAppearanceBroadcast = false;
         _pendingGeneralBroadcast = false;
         _settings.Save();
+        if (!broadcast) return;
         if (app)
         {
             RefreshPreviewAndSelectors();
@@ -130,13 +149,19 @@ public partial class SettingsWindow : Window
         _showingAbout = false;
         SyncFromSettings();
         ShowActiveTab(animate: false);
+        FitToWorkArea();
 
         if (!IsVisible)
         {
+            // Clear any HoldEnd clocks before starting the entrance animation so window never flashes opaque first.
+            BeginAnimation(OpacityProperty, null);
+            RootScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            RootScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
             Opacity = 0;
             RootScale.ScaleX = 0.97;
             RootScale.ScaleY = 0.97;
             Show();
+            FitToWorkArea();
             var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
             BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(175)) { EasingFunction = ease });
             RootScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.97, 1.0, TimeSpan.FromMilliseconds(185)) { EasingFunction = ease });
@@ -145,6 +170,27 @@ public partial class SettingsWindow : Window
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
         SyncChrome();
+    }
+
+    private void FitToWorkArea()
+    {
+        try
+        {
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var mon = PlacementMath.GetMonitorForCursor(dpi.DpiScaleX, dpi.DpiScaleY);
+            var wa = mon.WorkAreaDips;
+            if (wa.Width < 200 || wa.Height < 200) wa = SystemParameters.WorkArea;
+            double targetH = Math.Min(600, Math.Max(440, wa.Height - 24));
+            double targetW = Math.Min(770, Math.Max(640, wa.Width - 24));
+            if (Math.Abs(Height - targetH) > 1) Height = targetH;
+            if (Math.Abs(Width - targetW) > 1) Width = targetW;
+            if (!IsVisible)
+            {
+                Left = Math.Clamp(wa.Left + (wa.Width - targetW) / 2.0, wa.Left + 8, Math.Max(wa.Left + 8, wa.Right - targetW - 8));
+                Top = Math.Clamp(wa.Top + (wa.Height - targetH) / 2.0, wa.Top + 8, Math.Max(wa.Top + 8, wa.Bottom - targetH - 8));
+            }
+        }
+        catch { }
     }
 
     public void RefreshHiddenList()
@@ -218,6 +264,7 @@ public partial class SettingsWindow : Window
             BuildLanguageSelector();
 
             ChkAutostart.IsChecked = Autostart.IsEnabled();
+            UpdateAutostartHint();
             ChkAutoUpdates.IsChecked = _settings.AutoCheckUpdates;
             ChkAutoStageUpdates.IsChecked = _settings.AutoStageUpdates;
             UpdateAutoStageRowState();
@@ -525,7 +572,7 @@ public partial class SettingsWindow : Window
                 Cursor = Cursors.Hand,
                 BorderThickness = new Thickness(selected ? 2 : 1),
                 BorderBrush = selected
-                    ? new SolidColorBrush(Colors.White)
+                    ? (Brush)FindResource("Selection.Stroke")
                     : (Brush)FindResource("Badge.Stroke"),
                 Background = Brushes.Transparent,
                 Child = new Ellipse { Fill = fill },
@@ -587,7 +634,7 @@ public partial class SettingsWindow : Window
                 Margin = new Thickness(0, 0, 9, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Background = new SolidColorBrush(dotCol),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(90, 255, 255, 255)),
+                BorderBrush = (Brush)FindResource("Badge.Stroke"),
                 BorderThickness = new Thickness(1),
             };
             DockPanel.SetDock(dot, Dock.Left);
@@ -696,7 +743,11 @@ public partial class SettingsWindow : Window
     private void BuildHiddenList()
     {
         HiddenDevicesHost.Children.Clear();
-        if (_settings.HiddenDevices.Count == 0)
+        List<HiddenDeviceEntry> hidden;
+        lock (_settings.SyncLock)
+            hidden = _settings.HiddenDevices.Values.OrderBy(e => e.FriendlyName, StringComparer.CurrentCultureIgnoreCase).ToList();
+
+        if (hidden.Count == 0)
         {
             HiddenDevicesHost.Children.Add(new TextBlock
             {
@@ -708,7 +759,7 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        foreach (var entry in _settings.HiddenDevices.Values.OrderBy(e => e.FriendlyName, StringComparer.CurrentCultureIgnoreCase))
+        foreach (var entry in hidden)
         {
             var row = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
             var restoreBtn = new Button
@@ -940,7 +991,37 @@ public partial class SettingsWindow : Window
             ChkAutostart.IsChecked = actual;
             _loading = false;
         }
+        UpdateAutostartHint();
         AutostartChanged?.Invoke(actual);
+    }
+
+    private void UpdateAutostartHint()
+    {
+        if (AutostartHintText is null) return;
+        string? hint = null;
+        bool isTr = string.Equals(L.CurrentLanguage, "tr", StringComparison.OrdinalIgnoreCase);
+
+        if (Autostart.IsInsideTempDirectory(Environment.ProcessPath))
+        {
+            hint = isTr
+                ? "SoG's şu an geçici (ZIP) klasörden çalışıyor. Windows ile başlaması için önce kalıcı bir klasöre çıkarın."
+                : "SoG's is running from a temporary/ZIP folder. Extract it to a permanent folder to enable autostart.";
+        }
+        else if (Autostart.GetStatus() == AutostartStatus.DisabledByWindows)
+        {
+            hint = isTr
+                ? "Windows Görev Yöneticisi (Başlangıç uygulamaları) SoG's'u devre dışı bırakmış. Tekrar açmak için yukarıdaki anahtarı etkinleştirin."
+                : "Windows Task Manager (Startup apps) disabled SoG's. Toggle the switch above to re-enable it.";
+        }
+        else if (Autostart.IsEnabled() && Autostart.IsRunningElevated())
+        {
+            hint = isTr
+                ? "Uygulama şu an Yönetici olarak çalışıyor. Windows UAC, yönetici uygulamaların açılışta otomatik başlamasını engelleyebilir."
+                : "Running as Administrator. Windows UAC may block elevated apps from starting automatically at sign-in.";
+        }
+
+        AutostartHintText.Text = hint ?? string.Empty;
+        AutostartHintText.Visibility = string.IsNullOrEmpty(hint) ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void OnSoundVolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)

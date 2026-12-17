@@ -97,6 +97,7 @@ jobs:
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag "$relDir\SoGs-v$ver-Portable.zip" "$relDir\SoGs-v$ver-Lightweight.exe" "$relDir\SHA256SUMS-v$ver.txt" --clobber
+            gh release edit $tag --notes-file $notesFile
           } else {
             gh release create $tag "$relDir\SoGs-v$ver-Portable.zip" "$relDir\SoGs-v$ver-Lightweight.exe" "$relDir\SHA256SUMS-v$ver.txt" --title "SoG's $tag" --notes-file $notesFile --latest
           }

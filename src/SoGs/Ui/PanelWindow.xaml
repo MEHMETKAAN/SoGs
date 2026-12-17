@@ -182,11 +182,15 @@
                             <TextBlock Text="✕" FontSize="10.5" Foreground="{DynamicResource Text.Secondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Button>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
-                        <Ellipse Width="6" Height="6" Fill="{DynamicResource Accent}" Margin="0,1,7,0" VerticalAlignment="Center" />
-                        <TextBlock x:Name="UpdateBannerText" FontSize="12" FontWeight="Medium"
+                    <Grid VerticalAlignment="Center" Margin="0,0,8,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Ellipse Grid.Column="0" Width="6" Height="6" Fill="{DynamicResource Accent}" Margin="0,1,7,0" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" x:Name="UpdateBannerText" FontSize="12" FontWeight="Medium"
                                    Foreground="{DynamicResource Text.Primary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                    </StackPanel>
+                    </Grid>
                 </DockPanel>
             </Border>
 
@@ -194,15 +198,19 @@
             <Border x:Name="LowBatteryBanner" Grid.Row="3" Visibility="Collapsed"
                     Margin="14,0,14,9" Padding="10,6" CornerRadius="9"
                     Background="#1FFF5466" BorderBrush="#48FF5466" BorderThickness="1">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Ellipse Width="6" Height="6" Fill="{DynamicResource Level.Alert}" Margin="0,1,7,0" VerticalAlignment="Center" />
-                    <TextBlock x:Name="LowBatteryBannerText" FontSize="11.5" FontWeight="Medium"
+                <Grid VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Ellipse Grid.Column="0" Width="6" Height="6" Fill="{DynamicResource Level.Alert}" Margin="0,5,7,0" VerticalAlignment="Top" />
+                    <TextBlock Grid.Column="1" x:Name="LowBatteryBannerText" FontSize="11.5" FontWeight="Medium"
                                Foreground="{DynamicResource Level.Alert}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                </StackPanel>
+                </Grid>
             </Border>
 
             <!-- Devices Scroll Area -->
-            <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+            <ScrollViewer x:Name="CardsScroll" Grid.Row="4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                           MaxHeight="480" Padding="12,0,12,8">
                 <StackPanel x:Name="CardsHost" />
             </ScrollViewer>

@@ -30,6 +30,7 @@ public partial class DeviceReportWindow : Window
     private readonly HashSet<string> _selectedUnsupportedIds = new(StringComparer.OrdinalIgnoreCase);
     private string? _savedReportPath;
     private string? _savedReportContent;
+    private readonly Action _onThemeChanged;
 
     public DeviceReportWindow(Settings settings, Func<IReadOnlyList<MergedDevice>> supportedDevicesProvider)
     {
@@ -42,10 +43,28 @@ public partial class DeviceReportWindow : Window
         SourceInitialized += (_, _) =>
         {
             _blur = BlurUnderlay.Attach(this);
+            FitToWorkArea();
             SyncChrome();
         };
+        DpiChanged += (_, _) =>
+        {
+            FitToWorkArea();
+            SyncChrome();
+        };
+        _onThemeChanged = () =>
+        {
+            if (Dispatcher.HasShutdownStarted) return;
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (Dispatcher.HasShutdownStarted) return;
+                ApplyLocalizedStrings();
+                SyncChrome();
+            });
+        };
+        ThemeEngine.Changed += _onThemeChanged;
         Closed += (_, _) =>
         {
+            ThemeEngine.Changed -= _onThemeChanged;
             StopListening();
             _blur?.Sync();
         };
@@ -59,11 +78,24 @@ public partial class DeviceReportWindow : Window
         RootScale.ScaleY = 0.96;
         Loaded += (_, _) =>
         {
+            FitToWorkArea();
             var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
             BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
             RootScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.96, 1.0, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
             RootScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.96, 1.0, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
         };
+    }
+
+    private void FitToWorkArea()
+    {
+        try
+        {
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var wa = PlacementMath.GetMonitorForCursor(dpi.DpiScaleX, dpi.DpiScaleY).WorkAreaDips;
+            if (wa.Height < 200) wa = SystemParameters.WorkArea;
+            Height = Math.Min(560, Math.Max(380, wa.Height - 24));
+        }
+        catch { }
     }
 
     private void SyncChrome()

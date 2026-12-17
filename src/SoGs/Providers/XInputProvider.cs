@@ -31,14 +31,17 @@ public sealed class XInputProvider : IStandaloneProvider
             }
             else if (slot.Type is XInputBatteryType.Alkaline or XInputBatteryType.Nimh)
             {
-                var coarse = slot.Level switch
+                CoarseLevel? coarse = slot.Level switch
                 {
                     XInputBatteryLevel.Empty => CoarseLevel.Empty,
                     XInputBatteryLevel.Low => CoarseLevel.Low,
                     XInputBatteryLevel.Medium => CoarseLevel.Medium,
-                    _ => CoarseLevel.Full,
+                    XInputBatteryLevel.Full => CoarseLevel.Full,
+                    _ => null,
                 };
-                reading = BatteryReading.FromCoarse(coarse, isCharging: false, ConnectionKind.Dongle, nowUtc);
+                reading = coarse.HasValue
+                    ? BatteryReading.FromCoarse(coarse.Value, isCharging: false, ConnectionKind.Dongle, nowUtc)
+                    : BatteryReading.NoData(ConnectionKind.Dongle, nowUtc);
             }
             else
             {
@@ -53,7 +56,7 @@ public sealed class XInputProvider : IStandaloneProvider
                 ProviderName: Name,
                 Kind: DeviceKind.Controller,
                 Reading: reading,
-                IsConnected: true,
+                IsConnected: reading.Kind != ReadingKind.NoData,
                 TransportPriority: 5));
         }
 

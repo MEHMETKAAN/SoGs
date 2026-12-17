@@ -29,7 +29,10 @@ public sealed record PendingUpdateRecord(
     [property: JsonPropertyName("version")] string Version,
     [property: JsonPropertyName("stagedExePath")] string StagedExePath,
     [property: JsonPropertyName("sha256")] string Sha256,
-    [property: JsonPropertyName("stagedUtc")] DateTime StagedUtc);
+    [property: JsonPropertyName("stagedUtc")] DateTime StagedUtc,
+    [property: JsonPropertyName("edition")] string? Edition = null);
+
+public sealed record UpdateCheckResult(UpdateReleaseInfo? Info, bool NetworkFailed);
 
 /// <summary>
 /// Zero-dependency GitHub Releases updater & silent catalog synchronizer (devices.json, locales.json, themes.json).
@@ -39,6 +42,9 @@ public sealed record PendingUpdateRecord(
 public static class UpdateService
 {
     private static readonly HttpClient Http = CreateClient();
+    private static readonly SemaphoreSlim CatalogSyncGate = new(1, 1);
+    private static readonly SemaphoreSlim DownloadGate = new(1, 1);
+    private static readonly TimeSpan ReadIdleTimeout = TimeSpan.FromSeconds(30);
 
     private static HttpClient CreateClient()
     {
@@ -176,11 +182,11 @@ public static class UpdateService
 
         foreach (string rawLine in checksumsText.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
         {
-            string line = rawLine.Trim();
+            string line = rawLine.Trim('\uFEFF', ' ', '\t');
             if (line.Length < 66) continue;
             string[] parts = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length < 2) continue;
-            string hash = parts[0].Trim();
+            string hash = parts[0].Trim('\uFEFF', ' ', '\t');
             string file = parts[^1].Trim().TrimStart('*');
             if (hash.Length == 64 && hash.All(Uri.IsHexDigit)
                 && string.Equals(file, targetFileName, StringComparison.OrdinalIgnoreCase))
@@ -191,24 +197,32 @@ public static class UpdateService
         return null;
     }
 
-    public static async Task<UpdateReleaseInfo?> CheckForUpdateAsync(CancellationToken ct = default)
+    public static async Task<UpdateReleaseInfo?> CheckForUpdateAsync(CancellationToken ct = default) =>
+        (await CheckForUpdateWithStatusAsync(ct).ConfigureAwait(false)).Info;
+
+    public static async Task<UpdateCheckResult> CheckForUpdateWithStatusAsync(CancellationToken ct = default)
     {
         try
         {
-            if (!IsAllowedHost(AppPaths.LatestReleaseApiUrl)) return null;
+            if (!IsAllowedHost(AppPaths.LatestReleaseApiUrl))
+                return new UpdateCheckResult(null, NetworkFailed: true);
             using var resp = await Http.GetAsync(AppPaths.LatestReleaseApiUrl, ct).ConfigureAwait(false);
-            if (!resp.IsSuccessStatusCode) return null;
+            if (!resp.IsSuccessStatusCode)
+            {
+                Log.Write($"Update check HTTP {(int)resp.StatusCode}.");
+                return new UpdateCheckResult(null, NetworkFailed: true);
+            }
             string json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            return ParseLatestReleaseJson(json, AppPaths.AppVersion, AppPaths.CurrentEdition);
+            return new UpdateCheckResult(ParseLatestReleaseJson(json, AppPaths.AppVersion, AppPaths.CurrentEdition), NetworkFailed: false);
         }
         catch (OperationCanceledException)
         {
-            return null;
+            return new UpdateCheckResult(null, NetworkFailed: true);
         }
         catch (Exception ex)
         {
             Log.Error("UpdateService.CheckForUpdate", ex);
-            return null;
+            return new UpdateCheckResult(null, NetworkFailed: true);
         }
     }
 
@@ -314,11 +328,19 @@ public static class UpdateService
 
     public static async Task<CatalogSyncResult> SyncAllCatalogsAsync(CancellationToken ct = default)
     {
-        var devTask = SyncCatalogAsync(ct);
-        var locTask = SyncLocalesAsync(ct);
-        var thmTask = SyncThemesAsync(ct);
-        await Task.WhenAll(devTask, locTask, thmTask).ConfigureAwait(false);
-        return new CatalogSyncResult(devTask.Result, locTask.Result, thmTask.Result);
+        await CatalogSyncGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var devTask = SyncCatalogAsync(ct);
+            var locTask = SyncLocalesAsync(ct);
+            var thmTask = SyncThemesAsync(ct);
+            await Task.WhenAll(devTask, locTask, thmTask).ConfigureAwait(false);
+            return new CatalogSyncResult(devTask.Result, locTask.Result, thmTask.Result);
+        }
+        finally
+        {
+            CatalogSyncGate.Release();
+        }
     }
 
     internal static string ComputeFileSha256(string filePath)
@@ -333,7 +355,7 @@ public static class UpdateService
         try
         {
             if (!File.Exists(path)) return null;
-            var rec = JsonSerializer.Deserialize<PendingUpdateRecord>(File.ReadAllText(path));
+            var rec = JsonSerializer.Deserialize<PendingUpdateRecord>(AppPaths.ReadAllTextWithRetry(path));
             if (rec is null
                 || string.IsNullOrWhiteSpace(rec.Version)
                 || string.IsNullOrWhiteSpace(rec.StagedExePath)
@@ -398,6 +420,9 @@ public static class UpdateService
         var rec = ReadPendingUpdate(path);
         if (rec is null) return null;
         if (!string.Equals(rec.Version, info.Version, StringComparison.OrdinalIgnoreCase)) return null;
+        if (!string.IsNullOrWhiteSpace(rec.Edition)
+            && !string.Equals(rec.Edition, AppPaths.CurrentEdition, StringComparison.OrdinalIgnoreCase))
+            return null;
         string expectedDir = Path.GetDirectoryName(path) ?? AppPaths.UpdatesDir;
         if (!IsInsideDirectory(rec.StagedExePath, expectedDir) || !File.Exists(rec.StagedExePath)) return null;
         try
@@ -431,8 +456,8 @@ public static class UpdateService
         try
         {
             string exeSha = ComputeFileSha256(stagedExe);
-            WritePendingUpdate(new PendingUpdateRecord(info.Version, stagedExe, exeSha, DateTime.UtcNow));
-            Log.Write($"Staged v{info.Version} silently for next launch (SHA-256 verified).");
+            WritePendingUpdate(new PendingUpdateRecord(info.Version, stagedExe, exeSha, DateTime.UtcNow, AppPaths.CurrentEdition));
+            Log.Write($"Staged v{info.Version} ({AppPaths.CurrentEdition}) silently for next launch (SHA-256 verified).");
             return (true, stagedExe, null);
         }
         catch (Exception ex)
@@ -444,13 +469,14 @@ public static class UpdateService
 
     /// <summary>
     /// Called at the very start of app launch before creating windows.
-    /// If a previously staged update is newer and passes SHA-256 verification, clears the pending marker
-    /// (to avoid any restart loop) and launches the self-replace helper immediately.
+    /// If a previously staged update is newer, matches the running edition, and passes SHA-256 verification,
+    /// clears the pending marker (to avoid any restart loop) and launches the self-replace helper immediately.
     /// </summary>
     public static bool TryApplyPendingUpdateOnStartup(
         string? pendingFilePath = null,
         string? currentVersion = null,
-        Func<string, bool>? launcher = null)
+        Func<string, bool>? launcher = null,
+        string? currentEdition = null)
     {
         string path = pendingFilePath ?? AppPaths.PendingUpdateFile;
         var rec = ReadPendingUpdate(path);
@@ -465,6 +491,14 @@ public static class UpdateService
         if (!IsNewerVersion(rec.Version, runningVer))
         {
             ClearPendingUpdate(path, deleteStagedFile: true);
+            return false;
+        }
+
+        string runningEd = currentEdition ?? AppPaths.CurrentEdition;
+        if (!string.IsNullOrWhiteSpace(rec.Edition)
+            && !string.Equals(rec.Edition, runningEd, StringComparison.OrdinalIgnoreCase))
+        {
+            Log.Write($"Skipping pending staged update for edition '{rec.Edition}' while running '{runningEd}'.");
             return false;
         }
 
@@ -505,6 +539,8 @@ public static class UpdateService
         if (!IsAllowedHost(info.AssetDownloadUrl) || string.IsNullOrEmpty(info.ChecksumsUrl) || !IsAllowedHost(info.ChecksumsUrl))
             return (false, null, "Update missing verified GitHub SHA256SUMS.");
 
+        await DownloadGate.WaitAsync(ct).ConfigureAwait(false);
+        string? downloadPath = null;
         try
         {
             AppPaths.EnsureDir(Path.Combine(AppPaths.UpdatesDir, "x"));
@@ -515,8 +551,8 @@ public static class UpdateService
             if (string.IsNullOrEmpty(expectedHash))
                 return (false, null, "SHA-256 entry not found for release asset.");
 
-            // 2. Download asset with streaming progress.
-            string downloadPath = Path.Combine(AppPaths.UpdatesDir, info.AssetName);
+            // 2. Download asset with per-read idle timeout and unique filename to prevent collisions.
+            downloadPath = Path.Combine(AppPaths.UpdatesDir, $"{info.AssetName}.{Guid.NewGuid().ToString("N")[..8]}.dl");
             using (var resp = await Http.GetAsync(info.AssetDownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
             {
                 resp.EnsureSuccessStatusCode();
@@ -525,10 +561,13 @@ public static class UpdateService
                 await using var fs = File.Create(downloadPath);
                 var buf = new byte[65536];
                 long readTotal = 0;
-                int read;
                 int lastPct = -1;
-                while ((read = await net.ReadAsync(buf, ct).ConfigureAwait(false)) > 0)
+                while (true)
                 {
+                    using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    readCts.CancelAfter(ReadIdleTimeout);
+                    int read = await net.ReadAsync(buf, readCts.Token).ConfigureAwait(false);
+                    if (read <= 0) break;
                     await fs.WriteAsync(buf.AsMemory(0, read), ct).ConfigureAwait(false);
                     readTotal += read;
                     if (total > 0)
@@ -553,33 +592,99 @@ public static class UpdateService
 
             if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
             {
-                try { File.Delete(downloadPath); } catch { }
                 return (false, null, "SHA-256 checksum mismatch! Download aborted.");
             }
 
             // 4. Stage final SoGs.exe (extract from zip if Portable.zip).
-            string stagedExe = Path.Combine(AppPaths.UpdatesDir, $"SoGs-{info.Version}.exe");
-            if (downloadPath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            string stagedExe = Path.Combine(AppPaths.UpdatesDir, $"SoGs-{info.Version}-{AppPaths.CurrentEdition}.exe");
+            if (info.AssetName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             {
                 using var archive = ZipFile.OpenRead(downloadPath);
                 var exeEntry = archive.Entries.FirstOrDefault(e => e.Name.Equals("SoGs.exe", StringComparison.OrdinalIgnoreCase));
                 if (exeEntry is null)
                     return (false, null, "SoGs.exe not found inside downloaded zip.");
                 exeEntry.ExtractToFile(stagedExe, overwrite: true);
-                try { File.Delete(downloadPath); } catch { }
             }
             else
             {
                 File.Move(downloadPath, stagedExe, overwrite: true);
+                downloadPath = null;
             }
 
             return (true, stagedExe, null);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            Log.Write("UpdateService.DownloadAndVerify timed out waiting for network stream.");
+            return (false, null, "Network read timed out.");
         }
         catch (Exception ex)
         {
             Log.Error("UpdateService.DownloadAndVerify", ex);
             return (false, null, ex.Message);
         }
+        finally
+        {
+            if (!string.IsNullOrEmpty(downloadPath))
+            {
+                try { if (File.Exists(downloadPath)) File.Delete(downloadPath); } catch { }
+            }
+            DownloadGate.Release();
+        }
+    }
+
+    internal static string BuildSelfReplaceScript(int pid, string stagedExePath, string targetExePath, string scriptPath, string logFilePath)
+    {
+        string safeStaged = stagedExePath.Replace("'", "''");
+        string safeTarget = targetExePath.Replace("'", "''");
+        string safeBackup = (targetExePath + ".bak").Replace("'", "''");
+        string safeScript = scriptPath.Replace("'", "''");
+        string safeLog = logFilePath.Replace("'", "''");
+
+        return
+            "$ErrorActionPreference = 'Stop'\r\n" +
+            $"$pidToWait = {pid}\r\n" +
+            $"$staged = '{safeStaged}'\r\n" +
+            $"$target = '{safeTarget}'\r\n" +
+            $"$backup = '{safeBackup}'\r\n" +
+            $"$logFile = '{safeLog}'\r\n" +
+            "for ($i = 0; $i -lt 60; $i++) {\r\n" +
+            "  if (-not (Get-Process -Id $pidToWait -ErrorAction SilentlyContinue)) { break }\r\n" +
+            "  Start-Sleep -Milliseconds 250\r\n" +
+            "}\r\n" +
+            "$swapped = $false\r\n" +
+            "$lastErr = ''\r\n" +
+            "for ($j = 0; $j -lt 30; $j++) {\r\n" +
+            "  try {\r\n" +
+            "    if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue }\r\n" +
+            "    if (Test-Path -LiteralPath $target) { Move-Item -LiteralPath $target -Destination $backup -Force }\r\n" +
+            "    try {\r\n" +
+            "      Copy-Item -LiteralPath $staged -Destination $target -Force\r\n" +
+            "      $swapped = $true\r\n" +
+            "      Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue\r\n" +
+            "      Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue\r\n" +
+            "      break\r\n" +
+            "    } catch {\r\n" +
+            "      if (-not (Test-Path -LiteralPath $target) -and (Test-Path -LiteralPath $backup)) {\r\n" +
+            "        Move-Item -LiteralPath $backup -Destination $target -Force -ErrorAction SilentlyContinue\r\n" +
+            "      }\r\n" +
+            "      throw\r\n" +
+            "    }\r\n" +
+            "  } catch {\r\n" +
+            "    $lastErr = $_.Exception.Message\r\n" +
+            "    Start-Sleep -Milliseconds 600\r\n" +
+            "  }\r\n" +
+            "}\r\n" +
+            "if (-not $swapped) {\r\n" +
+            "  try {\r\n" +
+            "    $ts = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm:ss')\r\n" +
+            "    Add-Content -LiteralPath $logFile -Value \"[$ts] ERROR [UpdateService.ApplyScript] Swap failed after retries: $lastErr\" -Encoding UTF8 -ErrorAction SilentlyContinue\r\n" +
+            "  } catch {}\r\n" +
+            "}\r\n" +
+            "if (Test-Path -LiteralPath $target) {\r\n" +
+            "  try { Start-Process -FilePath $target -WorkingDirectory (Split-Path -Parent $target) } catch {}\r\n" +
+            "}\r\n" +
+            $"Remove-Item -LiteralPath '{safeScript}' -Force -ErrorAction SilentlyContinue\r\n";
     }
 
     public static bool LaunchSelfReplaceAndRestart(string stagedExePath)
@@ -590,38 +695,24 @@ public static class UpdateService
             if (string.IsNullOrEmpty(currentExe) || !File.Exists(stagedExePath))
                 return false;
 
-            int pid = Environment.ProcessId;
+            AppPaths.EnsureDir(Path.Combine(AppPaths.UpdatesDir, "x"));
             string scriptPath = Path.Combine(AppPaths.UpdatesDir, "apply-update.ps1");
-            string safeStaged = stagedExePath.Replace("'", "''");
-            string safeTarget = currentExe.Replace("'", "''");
-            string safeScript = scriptPath.Replace("'", "''");
+            string script = BuildSelfReplaceScript(Environment.ProcessId, stagedExePath, currentExe, scriptPath, AppPaths.LogFile);
 
-            string script =
-                "$ErrorActionPreference = 'SilentlyContinue'\r\n" +
-                $"$pidToWait = {pid}\r\n" +
-                $"$staged = '{safeStaged}'\r\n" +
-                $"$target = '{safeTarget}'\r\n" +
-                "for ($i = 0; $i -lt 60; $i++) {\r\n" +
-                "  if (-not (Get-Process -Id $pidToWait -ErrorAction SilentlyContinue)) { break }\r\n" +
-                "  Start-Sleep -Milliseconds 250\r\n" +
-                "}\r\n" +
-                "for ($j = 0; $j -lt 10; $j++) {\r\n" +
-                "  try {\r\n" +
-                "    Copy-Item -LiteralPath $staged -Destination $target -Force -ErrorAction Stop\r\n" +
-                "    Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue\r\n" +
-                "    Start-Process -FilePath $target\r\n" +
-                "    break\r\n" +
-                "  } catch {\r\n" +
-                "    Start-Sleep -Milliseconds 400\r\n" +
-                "  }\r\n" +
-                "}\r\n" +
-                $"Remove-Item -LiteralPath '{safeScript}' -Force -ErrorAction SilentlyContinue\r\n";
+            // CRITICAL: Windows PowerShell 5.1 reads BOM-less .ps1 files using system ANSI (Windows-1254 on TR Windows),
+            // which corrupts Turkish/non-ASCII usernames & paths (Ömer, Çağrı, Masaüstü, İndirilenler).
+            // Always emit UTF-8 WITH BOM so PowerShell 5.1 decodes every Unicode path cleanly!
+            File.WriteAllText(scriptPath, script, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
 
-            File.WriteAllText(scriptPath, script, new UTF8Encoding(false));
+            string psPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.System),
+                @"WindowsPowerShell\v1.0\powershell.exe");
+            if (!File.Exists(psPath))
+                psPath = "powershell.exe";
 
             Process.Start(new ProcessStartInfo
             {
-                FileName = "powershell.exe",
+                FileName = psPath,
                 Arguments = $"-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File \"{scriptPath}\"",
                 UseShellExecute = false,
                 CreateNoWindow = true,

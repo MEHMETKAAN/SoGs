@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "catalogVersion": 1,
-  "updatedUtc": "2026-12-13T14:00:00Z",
+  "catalogVersion": 2,
+  "updatedUtc": "2026-12-17T16:15:00Z",
   "steelseries": [
     {
       "canonicalKey": "steelseries:arctis-nova-3-wireless",
@@ -251,6 +251,11 @@
     { "contains": "aerox 5", "canonicalKey": "steelseries:aerox-5-wireless", "displayName": "Aerox 5 Wireless" },
     { "contains": "aerox 9", "canonicalKey": "steelseries:aerox-9-wireless", "displayName": "Aerox 9 Wireless" },
     { "contains": "prime wireless", "canonicalKey": "steelseries:prime-wireless", "displayName": "Prime Wireless" },
-    { "contains": "rival 3", "canonicalKey": "steelseries:rival-3-wireless", "displayName": "Rival 3 Wireless" }
+    { "contains": "rival 3", "canonicalKey": "steelseries:rival-3-wireless", "displayName": "Rival 3 Wireless" },
+    { "contains": "arctis nova 3", "canonicalKey": "steelseries:arctis-nova-3-wireless", "displayName": "Arctis Nova 3 Wireless" },
+    { "contains": "arctis nova 5", "canonicalKey": "steelseries:arctis-nova-5", "displayName": "Arctis Nova 5 Wireless" },
+    { "contains": "arctis nova 7", "canonicalKey": "steelseries:arctis-nova-7", "displayName": "Arctis Nova 7 Wireless" },
+    { "contains": "arctis nova pro", "canonicalKey": "steelseries:arctis-nova-pro-wireless", "displayName": "Arctis Nova Pro Wireless" },
+    { "contains": "gamebuds", "canonicalKey": "steelseries:arctis-gamebuds", "displayName": "Arctis GameBuds" }
   ]
 }

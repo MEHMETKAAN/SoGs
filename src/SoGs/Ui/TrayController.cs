@@ -30,10 +30,14 @@ public sealed class TrayController : IDisposable
     private HwndSource? _shellBroadcastWindow;
     private int _taskbarCreatedMsg;
     private DispatcherTimer? _bootTrayReattachTimer;
+    private int _bootRetryCount;
     private bool _disposed;
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int RegisterWindowMessage(string lpString);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string lpClassName, string? lpWindowName);
 
     public event Action? TogglePanelRequested;
     public event Action? RefreshRequested;
@@ -115,6 +119,11 @@ public sealed class TrayController : IDisposable
         _menu.Items.Add(CreateSeparator());
         _menu.Items.Add(_miExit);
 
+        // Hook TaskbarCreated BEFORE creating NotifyIcon so early Windows boot / Fast Startup broadcasts are never missed.
+        HookTaskbarCreatedWindow();
+
+        bool taskbarAlreadyUp = FindWindow("Shell_TrayWnd", null) != IntPtr.Zero;
+
         _tray = new NotifyIcon
         {
             Visible = true,
@@ -132,20 +141,23 @@ public sealed class TrayController : IDisposable
         ApplyLocalization();
         ApplyMenuTheme();
         UpdateVisuals(Array.Empty<MergedDevice>());
-        HookTaskbarCreatedAndEarlyBootReattach();
+        if (!taskbarAlreadyUp)
+            StartEarlyBootWaitForTaskbar();
     }
 
-    private void HookTaskbarCreatedAndEarlyBootReattach()
+    private void HookTaskbarCreatedWindow()
     {
         try
         {
             _taskbarCreatedMsg = RegisterWindowMessage("TaskbarCreated");
             if (_taskbarCreatedMsg != 0)
             {
-                // Top-level WS_POPUP hidden window receives HWND_BROADCAST TaskbarCreated when explorer.exe starts/restarts.
+                // Top-level WS_POPUP hidden window with WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE receives
+                // HWND_BROADCAST TaskbarCreated whenever explorer.exe starts or restarts (including Fast Startup logins).
                 _shellBroadcastWindow = new HwndSource(new HwndSourceParameters("SoGsTrayShellWatch")
                 {
                     WindowStyle = unchecked((int)0x80000000),
+                    ExtendedWindowStyle = 0x08000080,
                     Width = 0,
                     Height = 0,
                 });
@@ -156,19 +168,31 @@ public sealed class TrayController : IDisposable
         {
             Log.Error("TrayController.HookTaskbarCreated", ex);
         }
+    }
 
-        // During early Windows boot (< 3 min uptime), Explorer's tray may initialize seconds after HKCU\Run starts.
-        // Schedule one quiet re-attach so Shell_NotifyIcon(NIM_ADD) is guaranteed to land once the taskbar is up.
-        if (Environment.TickCount64 < 180_000)
+    private void StartEarlyBootWaitForTaskbar()
+    {
+        // Note: Do NOT gate on Environment.TickCount64 because Windows Fast Startup preserves TickCount64 across shutdown!
+        // Instead, poll briefly only when Shell_TrayWnd does not exist yet at startup, stopping as soon as Explorer appears.
+        _bootRetryCount = 0;
+        _bootTrayReattachTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        _bootTrayReattachTimer.Tick += (_, _) =>
         {
-            _bootTrayReattachTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
-            _bootTrayReattachTimer.Tick += (_, _) =>
+            if (_disposed)
+            {
+                _bootTrayReattachTimer?.Stop();
+                return;
+            }
+            if (FindWindow("Shell_TrayWnd", null) != IntPtr.Zero)
             {
                 _bootTrayReattachTimer?.Stop();
                 ReattachTrayIcon();
-            };
-            _bootTrayReattachTimer.Start();
-        }
+                return;
+            }
+            if (++_bootRetryCount >= 20)
+                _bootTrayReattachTimer?.Stop();
+        };
+        _bootTrayReattachTimer.Start();
     }
 
     private IntPtr ShellWndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -309,7 +333,9 @@ public sealed class TrayController : IDisposable
                 ? L.FormatPercent(d.Reading.Percent.Value)
                 : d.Reading.Coarse.HasValue ? L.CoarseLabel(d.Reading.Coarse.Value) : "";
             string suffix = d.Reading.IsCharging && !d.Reading.IsFull ? " ⚡" : "";
-            string name = d.DisplayName.Length > 24 ? d.DisplayName[..23] + "…" : d.DisplayName;
+            string name = d.DisplayName.Length > 24
+                ? NativeWindow.TruncateSurrogateSafe(d.DisplayName, 23) + "…"
+                : d.DisplayName;
             string line = $"{name}: {val}{suffix}".Trim();
 
             int added = (lines.Count > 0 ? 1 : 0) + line.Length;
@@ -322,7 +348,7 @@ public sealed class TrayController : IDisposable
         }
 
         string tip = lines.Count > 0 ? string.Join("\n", lines) : "SoG's";
-        return tip.Length <= 127 ? tip : tip[..124] + "...";
+        return tip.Length <= 127 ? tip : NativeWindow.TruncateSurrogateSafe(tip, 124) + "...";
     }
 
     public void Dispose()
@@ -399,11 +425,12 @@ public sealed class TrayController : IDisposable
         {
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
+            float scale = Math.Clamp(g.DpiX / 96f, 1.0f, 2.5f);
             var r = e.ImageRectangle;
             float cx = r.Left + r.Width * 0.5f;
             float cy = r.Top + r.Height * 0.5f;
 
-            using var pen = new Pen(_accent, 2.0f)
+            using var pen = new Pen(_accent, 2.0f * scale)
             {
                 StartCap = LineCap.Round,
                 EndCap = LineCap.Round,
@@ -411,9 +438,9 @@ public sealed class TrayController : IDisposable
             };
             g.DrawLines(pen, new[]
             {
-                new PointF(cx - 4.2f, cy + 0.2f),
-                new PointF(cx - 1.2f, cy + 3.4f),
-                new PointF(cx + 4.6f, cy - 3.2f),
+                new PointF(cx - 4.2f * scale, cy + 0.2f * scale),
+                new PointF(cx - 1.2f * scale, cy + 3.4f * scale),
+                new PointF(cx + 4.6f * scale, cy - 3.2f * scale),
             });
         }
 
@@ -427,6 +454,11 @@ public sealed class TrayController : IDisposable
 
         protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
         {
+            // On Windows 11+, DWM DWMWCP_ROUND already draws the native rounded menu border;
+            // drawing a square 1px GDI rectangle gets clipped at corners. Keep it on Windows 10 only.
+            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+                return;
+
             Color border = _dark
                 ? Color.FromArgb(62, _accent.R, _accent.G, _accent.B)
                 : Color.FromArgb(36, 0, 0, 0);

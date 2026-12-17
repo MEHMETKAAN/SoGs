@@ -11,13 +11,21 @@ public static partial class DeviceReportBuilder
     private static readonly string[] NonPeripheralBtKeywords =
     {
         "galaxy", "iphone", "pixel", "xiaomi", "redmi", "huawei", "oppo", "oneplus",
-        "jbl", "bose", "sonos", "marshall", "speaker", "soundbar", "tv", "watch", "buds", "airpods",
+        "jbl", "bose", "sonos", "marshall", "speaker", "soundbar", "watch", "airpods",
     };
+
+    private static readonly Regex TvWordRegex = new(@"\btv\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     public static bool IsPeripheralBluetoothName(string? name)
     {
         if (string.IsNullOrWhiteSpace(name)) return false;
         string lower = name.ToLowerInvariant();
+        if (lower.Contains("gamebuds", StringComparison.Ordinal))
+            return true;
+        if (lower.Contains("buds", StringComparison.Ordinal))
+            return false;
+        if (TvWordRegex.IsMatch(lower))
+            return false;
         foreach (string kw in NonPeripheralBtKeywords)
         {
             if (lower.Contains(kw, StringComparison.Ordinal))

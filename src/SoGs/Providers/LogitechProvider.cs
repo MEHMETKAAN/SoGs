@@ -40,6 +40,7 @@ public sealed class LogitechProvider : IStandaloneProvider
     private static readonly (int Mv, int Pct)[] CurveGPro = { (4150, 100), (3830, 50), (3780, 30), (3740, 20), (3670, 5), (3320, 0) };
 
     private sealed record CachedSlotInfo(byte BatteryIndex, ushort BatteryFeature, string Name);
+    private readonly object _cacheLock = new();
     private readonly Dictionary<string, CachedSlotInfo> _slotCache = new(StringComparer.OrdinalIgnoreCase);
 
     public string Name => "Logitech";
@@ -99,7 +100,8 @@ public sealed class LogitechProvider : IStandaloneProvider
                         target,
                         req,
                         r => r.Length >= 7 && r[0] is 0x10 or 0x11 && r[1] == 0xFF
-                             && ((r[2] == spec.FeatureIndex && r[3] == spec.FnSw) || r[2] is 0xFF or 0x8F),
+                             && ((r[2] == spec.FeatureIndex && r[3] == spec.FnSw)
+                                 || (r[2] is 0xFF or 0x8F && r[3] == spec.FeatureIndex && r[4] == spec.FnSw)),
                         allowConsumer);
 
                     reading = reply is null
@@ -127,15 +129,22 @@ public sealed class LogitechProvider : IStandaloneProvider
             .ToList();
         if (receiverCols.Count == 0) return results;
 
-        var shortSenders = receiverCols
-            .Where(c => c.UsagePage == 0xFF00 && c.Usage == 0x0001 && c.OutputLen >= 7)
-            .OrderBy(c => c.Pid)
-            .ThenBy(c => c.Path, StringComparer.OrdinalIgnoreCase)
+        // Group collections by physical USB receiver instance so identical-PID receivers (e.g. two Bolt C548 dongles)
+        // never cross-listen on each other, and support both short (Usage 0x0001) and long-only (Usage 0x0002) receivers.
+        var receiverGroups = receiverCols
+            .GroupBy(c => ExtractReceiverInstanceKey(c), StringComparer.OrdinalIgnoreCase)
+            .OrderBy(g => g.First().Pid)
+            .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         var ordinalByPid = new Dictionary<ushort, int>();
-        foreach (var sender in shortSenders)
+        foreach (var group in receiverGroups)
         {
+            var siblingCols = group.ToList();
+            var sender = siblingCols.FirstOrDefault(c => c.UsagePage == 0xFF00 && c.Usage == 0x0001 && c.OutputLen >= 7)
+                         ?? siblingCols.FirstOrDefault(c => c.UsagePage == 0xFF00 && c.Usage == 0x0002 && c.OutputLen >= 20);
+            if (sender is null) continue;
+
             int ord = ordinalByPid[sender.Pid] = ordinalByPid.GetValueOrDefault(sender.Pid) + 1;
             string receiverKey = $"logitech:{sender.Pid:X4}" + (ord > 1 ? $"#{ord}" : "");
             string receiverLabel = $"Logitech {catalog.LogitechReceivers[sender.Pid]}";
@@ -158,16 +167,25 @@ public sealed class LogitechProvider : IStandaloneProvider
                 continue;
             }
 
-            var siblingCols = receiverCols.Where(c => c.Pid == sender.Pid).ToList();
             int beforeCount = results.Count;
+            int consecutiveTimeouts = 0;
 
             for (byte slot = 1; slot <= MaxSlots; slot++)
             {
                 string slotKey = $"{receiverKey}:slot{slot}";
+                string cacheKey = $"{group.Key}:slot{slot}";
                 if (isHidden is not null && isHidden(slotKey)) continue;
 
-                var (entry, stopReceiver) = QuerySlot(siblingCols, sender, slot, slotKey, multiAsker, nowUtc);
+                var (entry, timedOut, stopReceiver) = QuerySlot(siblingCols, sender, slot, slotKey, cacheKey, multiAsker, nowUtc);
                 if (stopReceiver) break;
+                if (timedOut)
+                {
+                    // A single sleeping/Bluetooth-switched device on Slot 1 must NOT hide an active device on Slot 2..6!
+                    // Only bail early if 2 consecutive slots time out with zero active devices found yet.
+                    if (++consecutiveTimeouts >= 2 && results.Count == beforeCount) break;
+                    continue;
+                }
+                consecutiveTimeouts = 0;
                 if (entry is not null) results.Add(entry);
             }
 
@@ -190,21 +208,41 @@ public sealed class LogitechProvider : IStandaloneProvider
         return results;
     }
 
-    private (DeviceReading? Entry, bool StopReceiver) QuerySlot(
+    internal static string ExtractReceiverInstanceKey(HidCollection col)
+    {
+        string baseKey = HidInventory.ExtractDeviceGroupKey(col.Path);
+        int hashIdx = baseKey.IndexOf('#');
+        if (hashIdx > 0)
+        {
+            string hw = baseKey[..hashIdx];
+            string inst = baseKey[(hashIdx + 1)..];
+            // Only keep the instance segment when it is a real PnP bus instance (contains '&', e.g. "7&12345678&0").
+            // Synthetic test paths like "...#1" / "...#2" without '&' collapse to the receiver hardware key.
+            return inst.Contains('&') ? $"{col.Pid:X4}:{hw}#{inst}" : $"{col.Pid:X4}:{hw}";
+        }
+        return $"{col.Pid:X4}:{baseKey}";
+    }
+
+    private (DeviceReading? Entry, bool TimedOut, bool StopReceiver) QuerySlot(
         List<HidCollection> listenCols,
         HidCollection sender,
         byte slot,
         string slotKey,
+        string cacheKey,
         Func<IReadOnlyList<HidCollection>, HidCollection, byte[], Func<byte[], bool>, byte[]?> multiAsker,
         DateTime nowUtc)
     {
-        if (!_slotCache.TryGetValue(slotKey, out var cached))
+        CachedSlotInfo? cached;
+        lock (_cacheLock) _slotCache.TryGetValue(cacheKey, out cached);
+
+        if (cached is null)
         {
             var first = Call(listenCols, sender, slot, 0x00, 0, FeatureBytes(FeatureUnifiedBattery), multiAsker);
-            if (first.Timeout) return (null, true);
-            if (first.Error10 is ErrUnknownDevice or ErrResourceError or ErrConnectFailed or ErrInvalidSubId)
-                return (null, false);
-            if (first.Data is null) return (null, false);
+            if (first.Timeout) return (null, true, false);
+            if (first.Error10 == ErrInvalidSubId) return (null, false, true);
+            if (first.Error10 is ErrUnknownDevice or ErrResourceError or ErrConnectFailed)
+                return (null, false, false);
+            if (first.Data is null) return (null, false, false);
 
             byte batIdx = first.Data[0];
             ushort batFeature = FeatureUnifiedBattery;
@@ -213,25 +251,26 @@ public sealed class LogitechProvider : IStandaloneProvider
             {
                 if (batIdx != 0) break;
                 var r = Call(listenCols, sender, slot, 0x00, 0, FeatureBytes(fallbackFeature), multiAsker);
-                if (r.Data is null) return (null, false);
+                if (r.Timeout) return (null, true, false);
+                if (r.Data is null || r.Data.Length == 0) continue;
                 batIdx = r.Data[0];
                 batFeature = fallbackFeature;
             }
 
-            if (batIdx == 0) return (null, false);
+            if (batIdx == 0) return (null, false, false);
 
             string name = QueryDeviceName(listenCols, sender, slot, multiAsker) ?? $"Logitech ({sender.Pid:X4})";
-            cached = _slotCache[slotKey] = new CachedSlotInfo(batIdx, batFeature, name);
+            cached = new CachedSlotInfo(batIdx, batFeature, name);
+            lock (_cacheLock) _slotCache[cacheKey] = cached;
         }
 
         int fn = cached.BatteryFeature == FeatureUnifiedBattery ? 1 : 0;
         var reply = Call(listenCols, sender, slot, cached.BatteryIndex, fn, Array.Empty<byte>(), multiAsker);
-        if (reply.Timeout) return (null, true);
-        if (reply.Error10 is not null) return (null, false);
-        if (reply.Data is null)
+        if (reply.Timeout) return (null, true, false);
+        if (reply.Error10 is not null || reply.Data is null)
         {
-            _slotCache.Remove(slotKey);
-            return (null, false);
+            lock (_cacheLock) _slotCache.Remove(cacheKey);
+            return (null, false, false);
         }
 
         BatteryReading reading = cached.BatteryFeature switch
@@ -252,7 +291,7 @@ public sealed class LogitechProvider : IStandaloneProvider
             IsConnected: reading.Kind == ReadingKind.Ok,
             TransportPriority: 20);
 
-        return (entry, false);
+        return (entry, false, false);
     }
 
     private static string? QueryDeviceName(
@@ -358,17 +397,20 @@ public sealed class LogitechProvider : IStandaloneProvider
     {
         if (d.Length < 3) return BatteryReading.NoData(ConnectionKind.Dongle, nowUtc);
         int mv = (d[0] << 8) | d[1];
-        if (mv is < 3000 or > 4500) return BatteryReading.NoData(ConnectionKind.Dongle, nowUtc);
-        bool chargingBit = (d[2] & 0x80) != 0;
-        bool isFull = chargingBit && (d[2] & 0x03) == 1;
-        return BatteryReading.FromPercent(InterpolateVoltage(mv, CurveGeneric), chargingBit, ConnectionKind.Dongle, nowUtc, isFull: isFull);
+        if (mv is < 2800 or > 4500) return BatteryReading.NoData(ConnectionKind.Dongle, nowUtc);
+        bool externalPower = (d[2] & 0x80) != 0;
+        int subStatus = d[2] & 0x07; // 0=charging, 1=full, 2=not charging
+        bool isFull = externalPower && subStatus == 1;
+        bool isCharging = externalPower && subStatus is 0 or 1;
+        int pct = isFull ? 100 : InterpolateVoltage(mv, CurveGeneric);
+        return BatteryReading.FromPercent(pct, isCharging, ConnectionKind.Dongle, nowUtc, isFull: isFull);
     }
 
     internal static BatteryReading? ParseHeadsetReply(byte[] r, (int Mv, int Pct)[] curve, DateTime nowUtc)
     {
         if (r.Length < 7 || r[2] is 0xFF or 0x8F) return null;
         int mv = (r[4] << 8) | r[5];
-        if (mv < curve[^1].Mv || mv > 4500) return null;
+        if (mv is < 2800 or > 4500) return null;
         return BatteryReading.FromPercent(InterpolateVoltage(mv, curve), r[6] == 0x03, ConnectionKind.Dongle, nowUtc);
     }
 

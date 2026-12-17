@@ -351,7 +351,13 @@
                             <Border CornerRadius="7" Padding="9,5" MaxWidth="280"
                                     Background="{DynamicResource Window.SolidBg}"
                                     BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1">
-                                <ContentPresenter />
+                                <ContentPresenter>
+                                    <ContentPresenter.Resources>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="TextWrapping" Value="Wrap" />
+                                        </Style>
+                                    </ContentPresenter.Resources>
+                                </ContentPresenter>
                             </Border>
                         </ControlTemplate>
                     </Setter.Value>

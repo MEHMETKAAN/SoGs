@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows.Input;
 
 namespace SoGs.Core;
@@ -36,6 +37,16 @@ public readonly record struct HotkeySpec(HotkeyModifiers Modifiers, uint Virtual
         ["Down"] = (0x28, "Down"),
         ["Left"] = (0x25, "Left"),
         ["Right"] = (0x27, "Right"),
+        ["NumPad0"] = (0x60, "NumPad0"),
+        ["NumPad1"] = (0x61, "NumPad1"),
+        ["NumPad2"] = (0x62, "NumPad2"),
+        ["NumPad3"] = (0x63, "NumPad3"),
+        ["NumPad4"] = (0x64, "NumPad4"),
+        ["NumPad5"] = (0x65, "NumPad5"),
+        ["NumPad6"] = (0x66, "NumPad6"),
+        ["NumPad7"] = (0x67, "NumPad7"),
+        ["NumPad8"] = (0x68, "NumPad8"),
+        ["NumPad9"] = (0x69, "NumPad9"),
     };
 
     public string CanonicalText => Format(Modifiers, KeyName);
@@ -162,7 +173,7 @@ public readonly record struct HotkeySpec(HotkeyModifiers Modifiers, uint Virtual
         }
 
         if (token.Length is 2 or 3 && (token[0] == 'F' || token[0] == 'f')
-            && int.TryParse(token[1..], out int fNum) && fNum is >= 1 and <= 12)
+            && int.TryParse(token[1..], NumberStyles.None, CultureInfo.InvariantCulture, out int fNum) && fNum is >= 1 and <= 12)
         {
             vk = (uint)(0x70 + (fNum - 1));
             display = $"F{fNum}";
@@ -200,9 +211,9 @@ public readonly record struct HotkeySpec(HotkeyModifiers Modifiers, uint Virtual
         }
         if (key is >= Key.NumPad0 and <= Key.NumPad9)
         {
-            char c = (char)('0' + (key - Key.NumPad0));
-            vk = c;
-            display = c.ToString();
+            int n = key - Key.NumPad0;
+            vk = (uint)(0x60 + n);
+            display = $"NumPad{n}";
             return true;
         }
         if (key is >= Key.F1 and <= Key.F12)

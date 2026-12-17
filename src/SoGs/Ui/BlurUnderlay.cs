@@ -52,6 +52,8 @@ internal sealed class BlurUnderlay : IDisposable
 
     private readonly Window _owner;
     private readonly IntPtr _ownerHwnd;
+    private readonly HwndSource? _ownerSource;
+    private readonly HwndSourceHook _ownerHook;
     private readonly HwndSource _host;
     private readonly CompositionTarget _target;
     private readonly ContainerVisual _root;
@@ -64,10 +66,18 @@ internal sealed class BlurUnderlay : IDisposable
     private float _radius = 14f;
     private float _opacity;
     private bool _animating;
+    private int _animGen;
     private bool _disposed;
+
+    /// <summary>
+    /// DWMWA_USE_HOSTBACKDROPBRUSH (17) + Desktop HostBackdropBrush requires Windows 11 (build 22000+).
+    /// On Windows 10 it returns E_INVALIDARG and renders an opaque black rectangle if attached anyway.
+    /// </summary>
+    public static bool IsHostBackdropSupported => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000);
 
     public static BlurUnderlay? Attach(Window owner)
     {
+        if (!IsHostBackdropSupported) return null;
         try { return new BlurUnderlay(owner); }
         catch (Exception ex)
         {
@@ -83,9 +93,12 @@ internal sealed class BlurUnderlay : IDisposable
 
         if (_compositor is null)
         {
-            Marshal.ThrowExceptionForHR(CreateDispatcherQueueController(
-                new DispatcherQueueOptions { Size = Marshal.SizeOf<DispatcherQueueOptions>(), ThreadType = 2, ApartmentType = 2 },
-                out _queue));
+            if (_queue == IntPtr.Zero)
+            {
+                Marshal.ThrowExceptionForHR(CreateDispatcherQueueController(
+                    new DispatcherQueueOptions { Size = Marshal.SizeOf<DispatcherQueueOptions>(), ThreadType = 2, ApartmentType = 2 },
+                    out _queue));
+            }
             _compositor = new Compositor();
         }
 
@@ -97,56 +110,72 @@ internal sealed class BlurUnderlay : IDisposable
             Width = 1,
             Height = 1,
         });
-        _host.AddHook((IntPtr _, int msg, IntPtr _, IntPtr _, ref bool handled) =>
+
+        try
         {
-            if (msg == WM_NCHITTEST) { handled = true; return new IntPtr(-1); }
-            if (msg == WM_MOUSEACTIVATE) { handled = true; return new IntPtr(3); }
-            return IntPtr.Zero;
-        });
+            _host.AddHook((IntPtr _, int msg, IntPtr _, IntPtr _, ref bool handled) =>
+            {
+                if (msg == WM_NCHITTEST) { handled = true; return new IntPtr(-1); }
+                if (msg == WM_MOUSEACTIVATE) { handled = true; return new IntPtr(3); }
+                return IntPtr.Zero;
+            });
 
-        int on = 1;
-        DwmSetWindowAttribute(_host.Handle, 17, ref on, sizeof(int));
+            int on = 1;
+            int hr = DwmSetWindowAttribute(_host.Handle, 17, ref on, sizeof(int));
+            if (hr != 0)
+                throw new COMException($"DWMWA_USE_HOSTBACKDROPBRUSH failed (0x{hr:X8}).", hr);
 
-        IntPtr unknown = ((WinRT.IWinRTObject)_compositor).NativeObject.ThisPtr;
-        var interop = (ICompositorDesktopInterop)Marshal.GetObjectForIUnknown(unknown);
-        // isTopmost=true places the Composition target on top of the host HWND's own visual surface
-        // (independent of WS_EX_TOPMOST); passing false prevents blur from rendering on non-topmost modals like Settings.
-        interop.CreateDesktopWindowTarget(_host.Handle, true, out IntPtr raw);
-        try { _target = Windows.UI.Composition.Desktop.DesktopWindowTarget.FromAbi(raw); }
-        finally { Marshal.Release(raw); }
+            IntPtr unknown = ((WinRT.IWinRTObject)_compositor).NativeObject.ThisPtr;
+            var interop = (ICompositorDesktopInterop)Marshal.GetObjectForIUnknown(unknown);
+            // isTopmost=true places the Composition target on top of the host HWND's own visual surface
+            // (independent of WS_EX_TOPMOST); passing false prevents blur from rendering on non-topmost modals like Settings.
+            interop.CreateDesktopWindowTarget(_host.Handle, true, out IntPtr raw);
+            try { _target = Windows.UI.Composition.Desktop.DesktopWindowTarget.FromAbi(raw); }
+            finally { Marshal.Release(raw); }
 
-        _root = _compositor.CreateContainerVisual();
-        _geom = _compositor.CreateRoundedRectangleGeometry();
-        _clip = _compositor.CreateGeometricClip(_geom);
-        _root.Clip = _clip;
+            _root = _compositor.CreateContainerVisual();
+            _geom = _compositor.CreateRoundedRectangleGeometry();
+            _clip = _compositor.CreateGeometricClip(_geom);
+            _root.Clip = _clip;
 
-        // Layer 1: real-time frosted desktop backdrop blur
-        _backdropBrush = _compositor.CreateHostBackdropBrush();
-        _backdropVisual = _compositor.CreateSpriteVisual();
-        _backdropVisual.Brush = _backdropBrush;
+            // Layer 1: real-time frosted desktop backdrop blur
+            _backdropBrush = _compositor.CreateHostBackdropBrush();
+            _backdropVisual = _compositor.CreateSpriteVisual();
+            _backdropVisual.Brush = _backdropBrush;
 
-        // Layer 2: smoked dark obsidian luminosity veil (keeps bright wallpapers rich & velvety, never milky white)
-        _veilBrush = _compositor.CreateColorBrush(ResolveVeilColor(ThemeEngine.IsDark));
-        _veilVisual = _compositor.CreateSpriteVisual();
-        _veilVisual.Brush = _veilBrush;
+            // Layer 2: smoked dark obsidian luminosity veil (keeps bright wallpapers rich & velvety, never milky white)
+            _veilBrush = _compositor.CreateColorBrush(ResolveVeilColor(ThemeEngine.IsDark));
+            _veilVisual = _compositor.CreateSpriteVisual();
+            _veilVisual.Brush = _veilBrush;
 
-        _root.Children.InsertAtBottom(_backdropVisual);
-        _root.Children.InsertAtTop(_veilVisual);
-        _target.Root = _root;
+            _root.Children.InsertAtBottom(_backdropVisual);
+            _root.Children.InsertAtTop(_veilVisual);
+            _target.Root = _root;
 
-        HwndSource.FromHwnd(_ownerHwnd)?.AddHook((IntPtr _, int msg, IntPtr _, IntPtr _, ref bool _) =>
+            _ownerHook = (IntPtr _, int msg, IntPtr _, IntPtr _, ref bool _) =>
+            {
+                if (msg == WM_WINDOWPOSCHANGED) Sync();
+                return IntPtr.Zero;
+            };
+            _ownerSource = HwndSource.FromHwnd(_ownerHwnd);
+            _ownerSource?.AddHook(_ownerHook);
+            owner.IsVisibleChanged += OnOwnerVisibleChanged;
+            owner.Closed += OnOwnerClosed;
+        }
+        catch
         {
-            if (msg == WM_WINDOWPOSCHANGED) Sync();
-            return IntPtr.Zero;
-        });
-        owner.IsVisibleChanged += (_, _) => Sync();
-        owner.Closed += (_, _) => Dispose();
+            try { _host.Dispose(); } catch { }
+            throw;
+        }
     }
+
+    private void OnOwnerVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) => Sync();
+    private void OnOwnerClosed(object? sender, EventArgs e) => Dispose();
 
     private static Windows.UI.Color ResolveVeilColor(bool dark) =>
         dark
             ? Windows.UI.Color.FromArgb(148, 9, 9, 12)
-            : Windows.UI.Color.FromArgb(52, 248, 248, 252);
+            : Windows.UI.Color.FromArgb(24, 248, 248, 252);
 
     public void Update(double cornerRadiusPx, double opacity)
     {
@@ -154,6 +183,7 @@ internal sealed class BlurUnderlay : IDisposable
         _radius = (float)Math.Max(0, cornerRadiusPx);
         _opacity = (float)Math.Clamp(opacity, 0, 1);
         _veilBrush.Color = ResolveVeilColor(ThemeEngine.IsDark);
+        _animGen++;
         _animating = false;
         _root.StopAnimation("Opacity");
         _root.StopAnimation("Offset");
@@ -170,11 +200,18 @@ internal sealed class BlurUnderlay : IDisposable
         _radius = (float)Math.Max(0, cornerRadiusPx);
         _opacity = 1.0f;
         _veilBrush.Color = ResolveVeilColor(ThemeEngine.IsDark);
+        int gen = ++_animGen;
         _animating = true;
 
+        // Pre-seed starting opacity & offset BEFORE Sync shows the host HWND so there is zero 1-frame opaque flash.
+        _root.StopAnimation("Opacity");
+        _root.StopAnimation("Offset");
+        _root.Opacity = 0f;
+        _root.Offset = new Vector3((float)fromOffsetXPx, (float)fromOffsetYPx, 0f);
         Sync();
 
         var ease = _compositor.CreateCubicBezierEasingFunction(new Vector2(0.16f, 1.0f), new Vector2(0.30f, 1.0f));
+        var batch = _compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
 
         var opAnim = _compositor.CreateScalarKeyFrameAnimation();
         opAnim.InsertKeyFrame(0.0f, 0.0f);
@@ -188,6 +225,14 @@ internal sealed class BlurUnderlay : IDisposable
 
         _root.StartAnimation("Opacity", opAnim);
         _root.StartAnimation("Offset", offAnim);
+
+        batch.Completed += (_, _) =>
+        {
+            if (!_disposed && _animGen == gen)
+                _animating = false;
+            try { batch.Dispose(); } catch { }
+        };
+        batch.End();
     }
 
     /// <summary>
@@ -196,9 +241,11 @@ internal sealed class BlurUnderlay : IDisposable
     public void AnimateOut(double toOffsetXPx, double toOffsetYPx, int durationMs)
     {
         if (_disposed || _compositor is null || _opacity <= 0.01f) return;
+        int gen = ++_animGen;
         _animating = true;
 
         var ease = _compositor.CreateCubicBezierEasingFunction(new Vector2(0.22f, 1.0f), new Vector2(0.36f, 1.0f));
+        var batch = _compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
 
         var opAnim = _compositor.CreateScalarKeyFrameAnimation();
         opAnim.InsertKeyFrame(1.0f, 0.0f, ease);
@@ -210,11 +257,20 @@ internal sealed class BlurUnderlay : IDisposable
 
         _root.StartAnimation("Opacity", opAnim);
         _root.StartAnimation("Offset", offAnim);
+
+        batch.Completed += (_, _) =>
+        {
+            if (!_disposed && _animGen == gen)
+                _animating = false;
+            try { batch.Dispose(); } catch { }
+        };
+        batch.End();
     }
 
     public void HideImmediate()
     {
         if (_disposed) return;
+        _animGen++;
         _animating = false;
         _opacity = 0f;
         _root.StopAnimation("Opacity");
@@ -252,6 +308,9 @@ internal sealed class BlurUnderlay : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        try { _owner.IsVisibleChanged -= OnOwnerVisibleChanged; } catch { }
+        try { _owner.Closed -= OnOwnerClosed; } catch { }
+        try { _ownerSource?.RemoveHook(_ownerHook); } catch { }
         try { _clip.Dispose(); } catch { }
         try { _geom.Dispose(); } catch { }
         try { _veilVisual.Dispose(); } catch { }

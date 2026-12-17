@@ -10,6 +10,10 @@ public sealed record TrayBatterySummary(int? NumericPercent, bool AnyLow, bool A
 
 public static class TrayIconRenderer
 {
+    private static readonly object PixelCacheLock = new();
+    private static (System.Windows.Media.Color Accent, bool Idle)? _cachedPixelKey;
+    private static Bitmap? _cachedPixelBitmap;
+
     public static TrayBatterySummary SelectSummary(IReadOnlyList<MergedDevice> devices, Settings settings)
     {
         var active = devices.Where(d => d.IsConnected && !d.IsStaleCache && d.Reading.HasLevel).ToList();
@@ -30,10 +34,12 @@ public static class TrayIconRenderer
     public static Icon CreateIcon(Settings settings, IReadOnlyList<MergedDevice> devices)
     {
         var summary = SelectSummary(devices, settings);
+        bool taskbarDark = ThemeEngine.TaskbarIsDark;
         var accentWpf = ThemeEngine.AccentColor;
-        var accent = Color.FromArgb(255, accentWpf.R, accentWpf.G, accentWpf.B);
-        var alert = Color.FromArgb(255, 255, 84, 102);
-        var full = Color.FromArgb(255, 158, 227, 107);
+        var effectiveWpf = taskbarDark ? accentWpf : ColorMath.Darken(accentWpf, 0.24);
+        var accent = Color.FromArgb(255, effectiveWpf.R, effectiveWpf.G, effectiveWpf.B);
+        var alert = taskbarDark ? Color.FromArgb(255, 255, 84, 102) : Color.FromArgb(255, 196, 43, 28);
+        var full = taskbarDark ? Color.FromArgb(255, 158, 227, 107) : Color.FromArgb(255, 52, 128, 28);
         var primaryColor = summary.AnyLow ? alert : (summary.AllFull ? full : accent);
 
         const int size = 32;
@@ -47,15 +53,15 @@ public static class TrayIconRenderer
 
             if (string.Equals(settings.TrayMode, "pct", StringComparison.OrdinalIgnoreCase) && summary.NumericPercent.HasValue)
             {
-                DrawPercentIcon(g, size, summary.NumericPercent.Value, primaryColor);
+                DrawPercentIcon(g, size, summary.NumericPercent.Value, primaryColor, taskbarDark);
             }
             else if (string.Equals(settings.TrayMode, "ring", StringComparison.OrdinalIgnoreCase) && summary.NumericPercent.HasValue)
             {
-                DrawRingIcon(g, size, summary.NumericPercent.Value, primaryColor);
+                DrawRingIcon(g, size, summary.NumericPercent.Value, primaryColor, taskbarDark);
             }
             else
             {
-                DrawLogoIcon(g, size, settings.Logo, accentWpf, accent, summary);
+                DrawLogoIcon(g, size, settings.Logo, accentWpf, accent, summary, taskbarDark);
             }
         }
 
@@ -71,24 +77,29 @@ public static class TrayIconRenderer
         }
     }
 
-    private static void DrawPercentIcon(Graphics g, int size, int pct, Color color)
+    private static void DrawPercentIcon(Graphics g, int size, int pct, Color color, bool taskbarDark)
     {
         string text = pct >= 100 ? "100" : pct.ToString();
-        float fontSize = pct >= 100 ? 11.5f : 16.5f;
+        float fontSize = pct >= 100 ? 12.5f : 17.5f;
         using var font = new Font("Segoe UI", fontSize, System.Drawing.FontStyle.Bold, GraphicsUnit.Pixel);
         using var brush = new SolidBrush(color);
-        using var shadow = new SolidBrush(Color.FromArgb(165, 0, 0, 0));
-        var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        using var shadow = new SolidBrush(taskbarDark ? Color.FromArgb(165, 0, 0, 0) : Color.FromArgb(95, 255, 255, 255));
+        using var fmt = new StringFormat(StringFormatFlags.NoWrap | StringFormatFlags.NoClip)
+        {
+            Alignment = StringAlignment.Center,
+            LineAlignment = StringAlignment.Center,
+        };
         var rectShadow = new RectangleF(1, 1.5f, size, size);
         var rect = new RectangleF(0, 0.5f, size, size);
         g.DrawString(text, font, shadow, rectShadow, fmt);
         g.DrawString(text, font, brush, rect, fmt);
     }
 
-    private static void DrawRingIcon(Graphics g, int size, int pct, Color color)
+    private static void DrawRingIcon(Graphics g, int size, int pct, Color color, bool taskbarDark)
     {
         var rect = new RectangleF(4, 4, size - 8, size - 8);
-        using var track = new Pen(Color.FromArgb(80, 255, 255, 255), 3.6f);
+        var trackColor = taskbarDark ? Color.FromArgb(80, 255, 255, 255) : Color.FromArgb(85, 0, 0, 0);
+        using var track = new Pen(trackColor, 3.6f);
         g.DrawEllipse(track, rect);
 
         using var arc = new Pen(color, 3.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
@@ -96,7 +107,7 @@ public static class TrayIconRenderer
         g.DrawArc(arc, rect, -90f, Math.Max(8f, sweep));
     }
 
-    private static void DrawLogoIcon(Graphics g, int size, string logoId, System.Windows.Media.Color accentWpf, Color accent, TrayBatterySummary summary)
+    private static void DrawLogoIcon(Graphics g, int size, string logoId, System.Windows.Media.Color accentWpf, Color accent, TrayBatterySummary summary, bool taskbarDark)
     {
         bool hasActive = summary.ActiveCount > 0;
 
@@ -104,15 +115,34 @@ public static class TrayIconRenderer
         {
             try
             {
-                var uri = new Uri("pack://application:,,,/SoGs;component/Assets/original-bolt.png", UriKind.Absolute);
-                var sri = Application.GetResourceStream(uri);
-                if (sri is not null)
+                lock (PixelCacheLock)
                 {
-                    using var raw = new Bitmap(sri.Stream);
-                    using var tinted = RecolorPixelBitmap(raw, accentWpf, idleHollow: !hasActive);
-                    g.InterpolationMode = InterpolationMode.NearestNeighbor;
-                    g.PixelOffsetMode = PixelOffsetMode.Half;
-                    g.DrawImage(tinted, new Rectangle(2, 2, size - 4, size - 4));
+                    var key = (accentWpf, !hasActive);
+                    if (_cachedPixelBitmap is null || _cachedPixelKey != key)
+                    {
+                        var uri = new Uri("pack://application:,,,/SoGs;component/Assets/original-bolt.png", UriKind.Absolute);
+                        var sri = Application.GetResourceStream(uri);
+                        if (sri is not null)
+                        {
+                            using var stream = sri.Stream;
+                            using var raw = new Bitmap(stream);
+                            var next = RecolorPixelBitmap(raw, accentWpf, idleHollow: !hasActive);
+                            _cachedPixelBitmap?.Dispose();
+                            _cachedPixelBitmap = next;
+                            _cachedPixelKey = key;
+                        }
+                    }
+
+                    if (_cachedPixelBitmap is not null)
+                    {
+                        g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                        g.PixelOffsetMode = PixelOffsetMode.Half;
+                        g.DrawImage(_cachedPixelBitmap, new Rectangle(2, 2, size - 4, size - 4));
+                    }
+                    else
+                    {
+                        DrawVectorBolt(g, size, accent, isMinimal: false, hasActive: hasActive);
+                    }
                 }
             }
             catch
@@ -128,8 +158,10 @@ public static class TrayIconRenderer
 
         if (summary.AnyLow || summary.AllFull)
         {
-            var dotColor = summary.AnyLow ? Color.FromArgb(255, 255, 84, 102) : Color.FromArgb(255, 158, 227, 107);
-            using var border = new SolidBrush(Color.FromArgb(235, 14, 14, 16));
+            var dotColor = summary.AnyLow
+                ? (taskbarDark ? Color.FromArgb(255, 255, 84, 102) : Color.FromArgb(255, 196, 43, 28))
+                : (taskbarDark ? Color.FromArgb(255, 158, 227, 107) : Color.FromArgb(255, 52, 128, 28));
+            using var border = new SolidBrush(taskbarDark ? Color.FromArgb(235, 14, 14, 16) : Color.FromArgb(235, 245, 245, 248));
             using var dot = new SolidBrush(dotColor);
             g.FillEllipse(border, size - 12, size - 12, 11, 11);
             g.FillEllipse(dot, size - 10.5f, size - 10.5f, 8, 8);

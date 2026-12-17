@@ -31,22 +31,40 @@ internal static class Program
             string mutexName = demo ? $"Local\\SoGs_Demo_{userTag}" : $"Local\\SoGs_Single_{userTag}";
             string pipeName = demo ? $"SoGs_WakeDemo_{userTag}" : $"SoGs_Wake_{userTag}";
 
-            using var mutex = new Mutex(initiallyOwned: true, name: mutexName, out bool createdNew);
-            if (!createdNew)
+            Mutex? mutex = null;
+            bool createdNew = false;
+            try
             {
+                mutex = new Mutex(initiallyOwned: true, name: mutexName, out createdNew);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Existing instance is running elevated (High IL); attempt wake and exit cleanly.
+                Log.Write("Single-instance mutex owned by an elevated SoG's process; signaling and exiting.");
                 SignalRunningInstance(pipeName);
                 return 0;
             }
 
-            if (!demo && UpdateService.TryApplyPendingUpdateOnStartup())
-                return 0;
+            using (mutex)
+            {
+                if (!createdNew)
+                {
+                    SignalRunningInstance(pipeName);
+                    return 0;
+                }
 
-            Log.Write($"SoG's v{AppPaths.AppVersion} ({AppPaths.CurrentEdition}) starting (uptime {Environment.TickCount64 / 1000}s).");
+                if (!demo && UpdateService.TryApplyPendingUpdateOnStartup())
+                    return 0;
 
-            var app = new App();
-            app.InitializeComponent();
-            app.Configure(demoMode: demo, pipeName: pipeName);
-            return app.Run();
+                Log.Write($"SoG's v{AppPaths.AppVersion} ({AppPaths.CurrentEdition}) starting (uptime {Environment.TickCount64 / 1000}s).");
+
+                try { System.Windows.Forms.Application.SetHighDpiMode(System.Windows.Forms.HighDpiMode.PerMonitorV2); } catch { }
+
+                var app = new App();
+                app.InitializeComponent();
+                app.Configure(demoMode: demo, pipeName: pipeName);
+                return app.Run();
+            }
         }
         catch (Exception ex)
         {
@@ -60,7 +78,7 @@ internal static class Program
         try
         {
             using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out);
-            client.Connect(600);
+            client.Connect(1800);
         }
         catch { }
     }
@@ -100,8 +118,10 @@ internal static class Program
         var registry = new ProviderRegistry(new IStandaloneProvider[]
         {
             new SteelSeriesProvider(),
+            new LogitechProvider(),
             new DualSenseProvider(),
             new BluetoothProvider(),
+            new StandardHidBatteryProvider(),
             new XInputProvider(),
         });
 

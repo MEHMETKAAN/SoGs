@@ -21,13 +21,19 @@ public sealed class ReadingCache
         PropertyNameCaseInsensitive = true,
     };
 
+    private readonly object _sync = new();
+
     [JsonPropertyName("entries")]
     public Dictionary<string, CachedDevice> Entries { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public void Update(MergedDevice device)
+    /// <summary>
+    /// Updates cached device snapshot and returns true only when persistent state meaningfully changed
+    /// (preventing unnecessary disk rewrites every 15s when values are unchanged).
+    /// </summary>
+    public bool Update(MergedDevice device)
     {
-        if (!device.IsConnected || device.IsStaleCache || !device.Reading.HasLevel) return;
-        Entries[device.CanonicalKey] = new CachedDevice(
+        if (!device.IsConnected || device.IsStaleCache || !device.Reading.HasLevel) return false;
+        var next = new CachedDevice(
             device.CanonicalKey,
             device.DefaultName,
             device.HardwareId,
@@ -36,6 +42,23 @@ public sealed class ReadingCache
             device.Reading.Coarse,
             device.Reading.Connection,
             device.Reading.ReadUtc);
+
+        lock (_sync)
+        {
+            if (Entries.TryGetValue(device.CanonicalKey, out var prev)
+                && string.Equals(prev.DefaultName, next.DefaultName, StringComparison.Ordinal)
+                && string.Equals(prev.HardwareId, next.HardwareId, StringComparison.OrdinalIgnoreCase)
+                && prev.Kind == next.Kind
+                && prev.Percent == next.Percent
+                && prev.Coarse == next.Coarse
+                && prev.Connection == next.Connection
+                && (next.LastSeenUtc - prev.LastSeenUtc) < TimeSpan.FromMinutes(5))
+            {
+                return false;
+            }
+            Entries[device.CanonicalKey] = next;
+            return true;
+        }
     }
 
     public static ReadingCache Load(string? path = null)
@@ -45,7 +68,7 @@ public sealed class ReadingCache
         {
             if (File.Exists(target))
             {
-                var loaded = JsonSerializer.Deserialize<ReadingCache>(File.ReadAllText(target), JsonOptions);
+                var loaded = JsonSerializer.Deserialize<ReadingCache>(AppPaths.ReadAllTextWithRetry(target), JsonOptions);
                 if (loaded?.Entries is not null)
                 {
                     var clean = new Dictionary<string, CachedDevice>(StringComparer.OrdinalIgnoreCase);
@@ -75,7 +98,10 @@ public sealed class ReadingCache
         string target = path ?? AppPaths.CacheFile;
         try
         {
-            AppPaths.WriteAtomic(target, JsonSerializer.Serialize(this, JsonOptions));
+            string json;
+            lock (_sync)
+                json = JsonSerializer.Serialize(this, JsonOptions);
+            AppPaths.WriteAtomic(target, json);
         }
         catch (Exception ex)
         {

@@ -34,7 +34,7 @@ public static class DeviceMerger
                 continue;
             if ((nowUtc - cached.LastSeenUtc) > CacheExpiry) continue;
 
-            var ov = settings.Devices.GetValueOrDefault(key);
+            var ov = settings.GetDeviceOverride(key);
             var staleReading = cached.Percent.HasValue
                 ? BatteryReading.FromPercent(cached.Percent.Value, false, cached.Connection, cached.LastSeenUtc)
                 : cached.Coarse.HasValue
@@ -70,22 +70,29 @@ public static class DeviceMerger
     {
         var nonHidden = live.Where(r => !settings.IsHidden(r.CanonicalKey)).ToList();
 
-        bool hasConnectedBtXbox = nonHidden.Any(r =>
+        int connectedBtXboxCount = nonHidden.Count(r =>
             r.IsConnected
             && r.ProviderName.Equals("Bluetooth", StringComparison.OrdinalIgnoreCase)
             && r.DefaultName.Contains("xbox", StringComparison.OrdinalIgnoreCase));
+        bool hasConnectedBtXbox = connectedBtXboxCount > 0;
 
         bool hasActiveSonyPad = nonHidden.Any(r =>
             r.IsConnected
+            && r.Reading.HasLevel
             && r.CanonicalKey.StartsWith("sony:dualsense:", StringComparison.OrdinalIgnoreCase));
 
         var filtered = new List<DeviceReading>(nonHidden.Count);
+        int suppressedWirelessXInput = 0;
         foreach (var r in nonHidden)
         {
             if (r.CanonicalKey.StartsWith("xinput:", StringComparison.OrdinalIgnoreCase))
             {
-                if (hasConnectedBtXbox && r.Reading.Kind != ReadingKind.WiredNoBattery)
+                if (hasConnectedBtXbox && r.Reading.Kind != ReadingKind.WiredNoBattery
+                    && suppressedWirelessXInput < connectedBtXboxCount)
+                {
+                    suppressedWirelessXInput++;
                     continue;
+                }
                 if (hasActiveSonyPad && r.Reading.Kind == ReadingKind.WiredNoBattery)
                     continue;
             }
@@ -101,7 +108,7 @@ public static class DeviceMerger
         Settings settings,
         DateTime nowUtc)
     {
-        var ov = settings.Devices.GetValueOrDefault(key);
+        var ov = settings.GetDeviceOverride(key);
 
         // 1. Prefer actively connected reading with a real battery level (highest transport priority, charging first).
         var liveLevel = candidates
@@ -136,7 +143,7 @@ public static class DeviceMerger
 
         if (liveWired is not null)
         {
-            string? note = cached?.Percent is int lastPct ? $"{lastPct}%" : null;
+            string? note = cached?.Percent is int lastPct ? L.FormatPercent(lastPct) : null;
             return new MergedDevice(
                 CanonicalKey: key,
                 DisplayName: ov?.CustomName ?? liveWired.DefaultName,

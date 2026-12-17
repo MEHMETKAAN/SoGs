@@ -63,6 +63,7 @@ public sealed class NotificationManager
         {
             if (_settings.IsHidden(d.CanonicalKey)) continue;
             if (!d.IsConnected || d.IsStaleCache || d.NeedsPermission) continue;
+            if (!d.Reading.HasLevel) continue;
 
             currentlyConnected[d.CanonicalKey] = (d.DisplayName, d.Kind, d.Reading.Percent);
         }

@@ -44,23 +44,27 @@ public static class Sounds
 
     public static void Play(SoundCue cue)
     {
-        try
+        // Offload winmm PlaySoundW to a ThreadPool worker so broken/switching audio drivers
+        // (common right when a Bluetooth/USB headset connects or disconnects) can NEVER freeze the WPF UI thread.
+        _ = Task.Run(() =>
         {
-            SoundPlayer player;
-            lock (CacheLock)
+            try
             {
-                if (!Players.TryGetValue(cue, out player!))
+                lock (CacheLock)
                 {
-                    byte[] wav = BuildCueWav(cue, _volumePercent);
-                    var ms = new MemoryStream(wav, writable: false);
-                    player = new SoundPlayer(ms);
-                    player.Load();
-                    Players[cue] = player;
+                    if (!Players.TryGetValue(cue, out var player))
+                    {
+                        byte[] wav = BuildCueWav(cue, _volumePercent);
+                        var ms = new MemoryStream(wav, writable: false);
+                        player = new SoundPlayer(ms);
+                        player.Load();
+                        Players[cue] = player;
+                    }
+                    player.Play();
                 }
             }
-            player.Play();
-        }
-        catch { }
+            catch { }
+        });
     }
 
     internal static byte[] BuildCueWav(SoundCue cue, int volumePercent = 70)

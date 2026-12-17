@@ -133,10 +133,11 @@
             </Border>
 
             <!-- Animated Step Stage -->
-            <Grid x:Name="StepStage" Grid.Row="2" Margin="24,8,24,10">
-                <Grid.RenderTransform>
-                    <TranslateTransform x:Name="StepSlide" X="0" />
-                </Grid.RenderTransform>
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,8,24,10">
+                <Grid x:Name="StepStage">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="StepSlide" X="0" />
+                    </Grid.RenderTransform>
 
                 <!-- STEP 1: Welcome -->
                 <StackPanel x:Name="Step1Panel" VerticalAlignment="Center">
@@ -215,16 +216,24 @@
                     <TextBlock x:Name="LblPanelTourBody" FontSize="13" Foreground="{DynamicResource Text.Secondary}" TextWrapping="Wrap" Margin="0,0,0,16" />
 
                     <Border Style="{StaticResource InfoTile}" Margin="0,0,0,9">
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent}" Margin="0,5,10,0" VerticalAlignment="Top" />
-                            <TextBlock x:Name="LblPanelTip1" FontSize="12.5" Foreground="{DynamicResource Text.Primary}" TextWrapping="Wrap" Width="375" />
-                        </StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource Accent}" Margin="0,5,10,0" VerticalAlignment="Top" />
+                            <TextBlock Grid.Column="1" x:Name="LblPanelTip1" FontSize="12.5" Foreground="{DynamicResource Text.Primary}" TextWrapping="Wrap" />
+                        </Grid>
                     </Border>
                     <Border Style="{StaticResource InfoTile}">
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent}" Margin="0,5,10,0" VerticalAlignment="Top" />
-                            <TextBlock x:Name="LblPanelTip2" FontSize="12.5" Foreground="{DynamicResource Text.Primary}" TextWrapping="Wrap" Width="375" />
-                        </StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource Accent}" Margin="0,5,10,0" VerticalAlignment="Top" />
+                            <TextBlock Grid.Column="1" x:Name="LblPanelTip2" FontSize="12.5" Foreground="{DynamicResource Text.Primary}" TextWrapping="Wrap" />
+                        </Grid>
                     </Border>
                 </StackPanel>
 
@@ -242,7 +251,8 @@
                         <TextBlock x:Name="LblReadyHint" FontSize="12" Foreground="{DynamicResource Text.Tertiary}" TextWrapping="Wrap" />
                     </Border>
                 </StackPanel>
-            </Grid>
+                </Grid>
+            </ScrollViewer>
 
             <!-- Footer -->
             <Border Grid.Row="3" BorderBrush="{DynamicResource Divider}" BorderThickness="0,1,0,0" Padding="22,14">

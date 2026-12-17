@@ -41,16 +41,17 @@ public sealed class GlobalHotkey : IDisposable
     public bool Apply(string? hotkeyText)
     {
         if (_disposed) return false;
-        Unregister();
-
         if (string.IsNullOrWhiteSpace(hotkeyText))
         {
+            Unregister();
             ActiveHotkey = "";
             return true;
         }
 
         if (!HotkeySpec.TryParse(hotkeyText, out var spec))
             return false;
+
+        Unregister();
 
         bool ok = RegisterHotKey(_source.Handle, HotkeyId, (uint)spec.Modifiers | MOD_NOREPEAT, spec.VirtualKey);
         if (ok)
@@ -76,7 +77,7 @@ public sealed class GlobalHotkey : IDisposable
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == WM_HOTKEY && wParam.ToInt32() == HotkeyId)
+        if (msg == WM_HOTKEY && wParam == (IntPtr)HotkeyId)
         {
             handled = true;
             Pressed?.Invoke();

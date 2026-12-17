@@ -5,7 +5,7 @@ if ([string]::IsNullOrWhiteSpace($body)) { exit 0 }
 
 $bt = [char]96
 $catalogPath = Join-Path (Get-Location) 'devices.json'
-$catalog = Get-Content $catalogPath -Raw | ConvertFrom-Json
+$catalog = Get-Content $catalogPath -Raw -Encoding UTF8 | ConvertFrom-Json
 
 # Extract SELECTED VID:PID lines from sanitized SoG's Device Report (or fallback to any known vendor VID:PID)
 $selectedMatches = [regex]::Matches($body, '\[SELECTED\]\s+([0-9A-Fa-f]{4}):([0-9A-Fa-f]{4})\s*\|\s*([^|\r\n]+)')
@@ -83,7 +83,8 @@ foreach ($m in $selectedMatches) {
         }
     }
 
-    if ($vid -eq '046D' -and $body -match 'UsagePage=0xFF00') {
+    $hasDeviceFf00 = [regex]::IsMatch($body, "(?im)$([regex]::Escape($hwId))[^\r\n]*UsagePage=0xFF00")
+    if ($vid -eq '046D' -and $hasDeviceFf00) {
         $catalog.logitechReceivers | Add-Member -NotePropertyName $pidHex -NotePropertyValue 'Lightspeed' -Force
         $addedAny = $true
         $addedLabels.Add("$name ($hwId)")
@@ -110,8 +111,8 @@ if ($addedAny) {
     [System.IO.File]::WriteAllText($catalogPath, $jsonOut + "`n", $utf8NoBom)
 
     if ($env:GITHUB_OUTPUT) {
-        "pr_ready=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-        "device_label=$($addedLabels -join ', ')" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+        $outText = "pr_ready=true`ndevice_label=$($addedLabels -join ', ')`n"
+        [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, $outText, $utf8NoBom)
     }
 }
 

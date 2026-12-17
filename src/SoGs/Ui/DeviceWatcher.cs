@@ -54,10 +54,12 @@ internal sealed class DeviceWatcher : IDisposable
 
     public DeviceWatcher()
     {
-        // Must be a top-level WS_POPUP window so Windows delivers DBT_DEVNODES_CHANGED broadcasts reliably.
+        // Must be a top-level WS_POPUP window so Windows delivers DBT_DEVNODES_CHANGED broadcasts reliably;
+        // WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE keeps it invisible to Alt+Tab and taskbar enumerators.
         _window = new HwndSource(new HwndSourceParameters("SoGsDeviceWatch")
         {
             WindowStyle = WS_POPUP,
+            ExtendedWindowStyle = 0x08000080,
             Width = 0,
             Height = 0,
         });

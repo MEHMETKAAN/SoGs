@@ -26,11 +26,14 @@ public partial class App : Application
     private DeviceWatcher? _deviceWatcher;
     private readonly DispatcherTimer _btTimer = new() { Interval = TimeSpan.FromSeconds(15) };
     private readonly DispatcherTimer _usbTimer = new();
+    private readonly SemaphoreSlim _updateOpGate = new(1, 1);
     private CancellationTokenSource? _pipeCts;
     private bool _demoMode;
+    private bool _startupCompleted;
     private bool _tourOverlayActive;
     private bool _hasInitialSnapshot;
     private bool _doNotDisturb;
+    private bool _exited;
     private UpdateReleaseInfo? _latestAvailableUpdate;
     private IReadOnlyList<MergedDevice> _demoDevices = Array.Empty<MergedDevice>();
     private HistoryStore _demoHistory = new();
@@ -41,6 +44,13 @@ public partial class App : Application
         DispatcherUnhandledException += (_, e) =>
         {
             Log.Error("App.DispatcherUnhandled", e.Exception);
+            if (!_startupCompleted)
+            {
+                // Never linger as an invisible zombie holding the single-instance mutex if startup failed!
+                e.Handled = true;
+                try { Shutdown(1); } catch { Environment.Exit(1); }
+                return;
+            }
             e.Handled = true;
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
@@ -54,6 +64,7 @@ public partial class App : Application
             e.SetObserved();
         };
         Startup += (_, _) => OnAppStart(pipeName);
+        SessionEnding += (_, _) => OnAppExit();
         Exit += (_, _) => OnAppExit();
     }
 
@@ -93,12 +104,15 @@ public partial class App : Application
         WireEvents();
         try { _hotkey?.Apply(_settings.PanelHotkey); }
         catch (Exception ex) { Log.Error("App.GlobalHotkeyApply", ex); }
-        StartDeviceWatcher();
+        try { StartDeviceWatcher(); }
+        catch (Exception ex) { Log.Error("App.DeviceWatcherInit", ex); }
         StartWakePipeListener(pipeName);
         ConfigureTimers();
 
         SystemEvents.SessionSwitch += OnSessionSwitch;
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+        _startupCompleted = true;
 
         if (_demoMode)
         {
@@ -128,10 +142,10 @@ public partial class App : Application
             _ = Dispatcher.InvokeAsync(() =>
             {
                 if (Dispatcher.HasShutdownStarted) return;
+                if (_tourOverlayActive) return;
                 bool initial = !_hasInitialSnapshot;
                 _hasInitialSnapshot = true;
-                if (!_tourOverlayActive)
-                    PushDevicesToUi(devices, _readingService.LastReadUtc ?? DateTime.UtcNow, evaluateAlerts: true, isInitial: initial);
+                PushDevicesToUi(devices, _readingService.LastReadUtc ?? DateTime.UtcNow, evaluateAlerts: true, isInitial: initial);
             });
         };
 
@@ -350,6 +364,7 @@ public partial class App : Application
         _panel.UpdateDevices(devices, lastReadUtc, others);
         _widget.UpdateDevices(devices, lastReadUtc);
         _settingsWindow.UpdateLivePreview(devices);
+        _onboardingWindow?.NotifyDevicesUpdated();
         _tray.UpdateVisuals(devices);
         if (evaluateAlerts)
             _notifications.Evaluate(devices, isInitial);
@@ -377,12 +392,21 @@ public partial class App : Application
 
     private async Task TryStageAvailableUpdateSilentlyAsync(UpdateReleaseInfo info)
     {
-        var (ok, _, _) = await UpdateService.StageUpdateForNextLaunchAsync(info).ConfigureAwait(false);
-        if (ok)
+        if (!await _updateOpGate.WaitAsync(0).ConfigureAwait(false))
+            return;
+        try
         {
-            _panel.SetAvailableUpdate(info, isStaged: true);
-            _settingsWindow.SetUpdateStatus(info, L.F("update.stagedReady", info.Version), busy: false, isStaged: true);
-            await Dispatcher.InvokeAsync(() => _tray.SetAvailableUpdate(info, isStaged: true));
+            var (ok, _, _) = await UpdateService.StageUpdateForNextLaunchAsync(info).ConfigureAwait(false);
+            if (ok)
+            {
+                _panel.SetAvailableUpdate(info, isStaged: true);
+                _settingsWindow.SetUpdateStatus(info, L.F("update.stagedReady", info.Version), busy: false, isStaged: true);
+                await Dispatcher.InvokeAsync(() => _tray.SetAvailableUpdate(info, isStaged: true));
+            }
+        }
+        finally
+        {
+            _updateOpGate.Release();
         }
     }
 
@@ -438,10 +462,14 @@ public partial class App : Application
             var sync = await UpdateService.SyncAllCatalogsAsync().ConfigureAwait(false);
             await ApplyCatalogSyncEffectsAsync(sync).ConfigureAwait(false);
 
-            var info = await UpdateService.CheckForUpdateAsync().ConfigureAwait(false);
-            if (info is not null)
+            var check = await UpdateService.CheckForUpdateWithStatusAsync().ConfigureAwait(false);
+            if (check.Info is not null)
             {
-                await PresentAvailableUpdateAsync(info).ConfigureAwait(false);
+                await PresentAvailableUpdateAsync(check.Info).ConfigureAwait(false);
+            }
+            else if (check.NetworkFailed)
+            {
+                _settingsWindow.SetUpdateStatus(_latestAvailableUpdate, L.T("update.failed"));
             }
             else
             {
@@ -458,42 +486,51 @@ public partial class App : Application
 
     private async Task InstallUpdateAsync(UpdateReleaseInfo info)
     {
-        string? stagedExe = UpdateService.GetReadyStagedExeIfMatches(info);
-        if (string.IsNullOrEmpty(stagedExe))
+        if (!await _updateOpGate.WaitAsync(0).ConfigureAwait(false))
+            return;
+        try
         {
-            var progress = new Progress<int>(pct =>
+            string? stagedExe = UpdateService.GetReadyStagedExeIfMatches(info);
+            if (string.IsNullOrEmpty(stagedExe))
             {
-                string txt = pct >= 100 ? L.T("update.verifying") : L.F("update.downloading", pct);
-                _panel.SetUpdateProgress(txt, busy: true);
-                _settingsWindow.SetUpdateStatus(info, txt, busy: true);
-            });
+                var progress = new Progress<int>(pct =>
+                {
+                    string txt = pct >= 100 ? L.T("update.verifying") : L.F("update.downloading", pct);
+                    _panel.SetUpdateProgress(txt, busy: true);
+                    _settingsWindow.SetUpdateStatus(info, txt, busy: true);
+                });
 
-            _panel.SetUpdateProgress(L.F("update.downloading", 0), busy: true);
-            _settingsWindow.SetUpdateStatus(info, L.F("update.downloading", 0), busy: true);
+                _panel.SetUpdateProgress(L.F("update.downloading", 0), busy: true);
+                _settingsWindow.SetUpdateStatus(info, L.F("update.downloading", 0), busy: true);
 
-            var (ok, downloadedPath, err) = await UpdateService.DownloadAndVerifyUpdateAsync(info, progress).ConfigureAwait(false);
-            if (!ok || string.IsNullOrEmpty(downloadedPath))
-            {
-                string failMsg = $"{L.T("update.failed")}: {err}";
-                _panel.SetUpdateProgress(L.T("update.failed"), busy: false);
-                _settingsWindow.SetUpdateStatus(info, failMsg, busy: false);
-                return;
+                var (ok, downloadedPath, err) = await UpdateService.DownloadAndVerifyUpdateAsync(info, progress).ConfigureAwait(false);
+                if (!ok || string.IsNullOrEmpty(downloadedPath))
+                {
+                    string failMsg = $"{L.T("update.failed")}: {err}";
+                    _panel.SetUpdateProgress(L.T("update.failed"), busy: false);
+                    _settingsWindow.SetUpdateStatus(info, failMsg, busy: false);
+                    return;
+                }
+                stagedExe = downloadedPath;
             }
-            stagedExe = downloadedPath;
-        }
 
-        UpdateService.ClearPendingUpdate(deleteStagedFile: false);
-        _panel.SetUpdateProgress(L.T("update.restarting"), busy: true);
-        _settingsWindow.SetUpdateStatus(info, L.T("update.restarting"), busy: true);
+            _panel.SetUpdateProgress(L.T("update.restarting"), busy: true);
+            _settingsWindow.SetUpdateStatus(info, L.T("update.restarting"), busy: true);
 
-        if (UpdateService.LaunchSelfReplaceAndRestart(stagedExe))
-        {
-            await Dispatcher.InvokeAsync(Shutdown);
+            if (UpdateService.LaunchSelfReplaceAndRestart(stagedExe))
+            {
+                UpdateService.ClearPendingUpdate(deleteStagedFile: false);
+                await Dispatcher.InvokeAsync(Shutdown);
+            }
+            else
+            {
+                _panel.SetUpdateProgress(L.T("update.failed"), busy: false);
+                _settingsWindow.SetUpdateStatus(info, L.T("update.failed"), busy: false);
+            }
         }
-        else
+        finally
         {
-            _panel.SetUpdateProgress(L.T("update.failed"), busy: false);
-            _settingsWindow.SetUpdateStatus(info, L.T("update.failed"), busy: false);
+            _updateOpGate.Release();
         }
     }
 
@@ -501,7 +538,7 @@ public partial class App : Application
     {
         if (_doNotDisturb && !notice.IsPreview) return;
 
-        var fs = FullscreenDetector.GetState(_panel.WindowHandle, _widget.WindowHandle);
+        var fs = FullscreenDetector.GetState(_panel.WindowHandle, _widget.WindowHandle, targetMonitorHwnd: _widget.WindowHandle);
         var plan = FullscreenPolicy.ResolveNotice(fs, notice.Kind, _settings, _widget.CanShowWidgetNotice);
 
         if (plan.PlaySound && plan.Cue.HasValue)
@@ -568,14 +605,17 @@ public partial class App : Application
         var ct = _pipeCts.Token;
         Task.Run(async () =>
         {
+            int consecutiveErrors = 0;
             while (!ct.IsCancellationRequested)
             {
                 try
                 {
                     using var server = new NamedPipeServerStream(pipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
                     await server.WaitForConnectionAsync(ct).ConfigureAwait(false);
-                    Dispatcher.Invoke(() =>
+                    consecutiveErrors = 0;
+                    _ = Dispatcher.InvokeAsync(() =>
                     {
+                        if (Dispatcher.HasShutdownStarted) return;
                         var fs = FullscreenDetector.GetState(_panel.WindowHandle, _widget.WindowHandle);
                         if (fs == FullscreenKind.Exclusive) return;
                         if (fs == FullscreenKind.Borderless)
@@ -587,8 +627,14 @@ public partial class App : Application
                 catch (OperationCanceledException) { break; }
                 catch (Exception ex)
                 {
-                    Log.Error("SingleInstance.Pipe", ex);
-                    await Task.Delay(500, ct).ConfigureAwait(false);
+                    consecutiveErrors++;
+                    if (consecutiveErrors <= 3 || consecutiveErrors == 20)
+                        Log.Error("SingleInstance.Pipe", ex);
+                    if (consecutiveErrors >= 20)
+                        break;
+                    int backoffMs = Math.Min(30_000, 500 * (1 << Math.Min(consecutiveErrors - 1, 6)));
+                    try { await Task.Delay(backoffMs, ct).ConfigureAwait(false); }
+                    catch (OperationCanceledException) { break; }
                 }
             }
         }, ct);
@@ -600,28 +646,43 @@ public partial class App : Application
             _ = _readingService.RefreshFullAsync(force: true);
     }
 
+    private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+    {
+        if (!_demoMode && e.Mode == PowerModes.Resume)
+            _ = _readingService.RefreshFullAsync(force: true);
+    }
+
     private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
     {
-        if (e.Category == UserPreferenceCategory.General)
+        if (e.Category != UserPreferenceCategory.General) return;
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+        try
         {
-            Dispatcher.Invoke(() =>
+            _ = Dispatcher.BeginInvoke(() =>
             {
+                if (Dispatcher.HasShutdownStarted || _exited) return;
                 ThemeEngine.Apply(_settings);
                 _tray.UpdateVisuals(_demoMode ? _demoDevices : _readingService.Current);
             });
         }
+        catch { }
     }
 
     private void OnAppExit()
     {
-        try { _settingsWindow?.FlushPendingSave(); } catch { }
+        if (_exited) return;
+        _exited = true;
+        try { _settingsWindow?.FlushPendingSave(broadcast: false); } catch { }
         try { _onboardingWindow?.Close(); } catch { }
         try { _reportWindow?.Close(); } catch { }
-        SystemEvents.SessionSwitch -= OnSessionSwitch;
-        SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+        try { SystemEvents.SessionSwitch -= OnSessionSwitch; } catch { }
+        try { SystemEvents.PowerModeChanged -= OnPowerModeChanged; } catch { }
+        try { SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged; } catch { }
         _btTimer.Stop();
         _usbTimer.Stop();
         try { _pipeCts?.Cancel(); } catch { }
+        try { _pipeCts?.Dispose(); } catch { }
+        try { _readingService?.Dispose(); } catch { }
         try { _hotkey?.Dispose(); } catch { }
         try { _deviceWatcher?.Dispose(); } catch { }
         try { _tray?.Dispose(); } catch { }

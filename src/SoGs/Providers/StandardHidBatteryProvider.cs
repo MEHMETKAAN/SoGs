@@ -43,37 +43,49 @@ public sealed class StandardHidBatteryProvider : IStandaloneProvider
     public IEnumerable<DeviceReading> Discover(ProviderReadContext context)
     {
         var results = new List<DeviceReading>();
-        var seenHardware = new HashSet<(ushort Vid, ushort Pid)>();
+        var seenInstances = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var instanceIndexByPair = new Dictionary<(ushort Vid, ushort Pid), int>();
+        var catalog = DeviceCatalog.Current;
 
         foreach (var col in context.Collections)
         {
             if (col.Vid == 0 || col.Pid == 0) continue;
-            if (DedicatedPairs.Contains((col.Vid, col.Pid))) continue;
+            if (DedicatedPairs.Contains((col.Vid, col.Pid)) || catalog.IsKnownUsbDevice(col.Vid, col.Pid)) continue;
             if (HidGate.IsSystemReserved(col.UsagePage, col.Usage)) continue;
             if (col.FeatureLen <= 0 && col.InputLen <= 0) continue;
 
             // Only probe collections likely to expose standard HID battery descriptors (skip pure vendor blobs & mouse/kbd).
             if (col.UsagePage >= 0xFF00) continue;
 
-            string canonicalKey = $"hidstd:{col.Vid:X4}:{col.Pid:X4}";
+            // Skip BLE HOGP HID collections already covered by Windows DEVPKEY_Bluetooth_Battery to avoid #2 duplicates.
+            bool isBleHid = col.Path.Contains("{00001812-", StringComparison.OrdinalIgnoreCase)
+                            || col.Path.Contains("bthle", StringComparison.OrdinalIgnoreCase);
+            if (isBleHid) continue;
+
+            string instanceKey = HidInventory.ExtractDeviceGroupKey(col.Path);
+            if (seenInstances.Contains(instanceKey)) continue;
+
+            int? pct = HidOneShot.RunBounded(() => TryReadStandardBatteryPercent(col), timeoutMs: 450);
+            // Ignore 0% from Standard HID probes: asleep wireless dongles commonly return zero-filled reports.
+            if (!pct.HasValue || pct.Value == 0) continue;
+
+            seenInstances.Add(instanceKey);
+            int idx = instanceIndexByPair[(col.Vid, col.Pid)] = instanceIndexByPair.GetValueOrDefault((col.Vid, col.Pid)) + 1;
+            string canonicalKey = idx == 1
+                ? $"hidstd:{col.Vid:X4}:{col.Pid:X4}"
+                : $"hidstd:{col.Vid:X4}:{col.Pid:X4}#{idx}";
             if (context.IsHidden(canonicalKey)) continue;
-            if (seenHardware.Contains((col.Vid, col.Pid))) continue;
 
-            int? pct = TryReadStandardBatteryPercent(col);
-            if (!pct.HasValue) continue;
-
-            seenHardware.Add((col.Vid, col.Pid));
             string name = string.IsNullOrWhiteSpace(col.Product)
                 ? $"HID Device ({col.HardwareId})"
                 : col.Product.Trim();
             DeviceKind kind = BluetoothPnp.InferKind(name, cod: null);
             bool isBt = col.Path.Contains("bth", StringComparison.OrdinalIgnoreCase)
-                        || col.Path.Contains("{00001124-", StringComparison.OrdinalIgnoreCase)
-                        || col.Path.Contains("{00001812-", StringComparison.OrdinalIgnoreCase);
+                        || col.Path.Contains("{00001124-", StringComparison.OrdinalIgnoreCase);
             ConnectionKind conn = isBt ? ConnectionKind.Bluetooth : ConnectionKind.Dongle;
 
             results.Add(new DeviceReading(
-                RawKey: $"hidstd:{col.HardwareId}",
+                RawKey: $"hidstd:{col.HardwareId}#{idx}",
                 CanonicalKey: canonicalKey,
                 DefaultName: name,
                 HardwareId: col.HardwareId,

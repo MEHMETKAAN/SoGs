@@ -49,8 +49,8 @@ Grab the latest build from [Releases](https://github.com/MEHMETKAAN/SoGs/release
 
 | Edition | Size | Requirement | Best For | Download |
 | :--- | :---: | :--- | :--- | :---: |
-| **Portable** *(Recommended)* | ~64 MB | None | Extract and run `SoGs.exe` directly. No installer or runtime needed. | [**Download (.zip)**](https://github.com/MEHMETKAAN/SoGs/releases/latest/download/SoGs-v1.3.1-Portable.zip) |
-| **Lightweight** | ~25 MB | [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0) | Smallest single executable if .NET 8 is already installed. | [**Download (.exe)**](https://github.com/MEHMETKAAN/SoGs/releases/latest/download/SoGs-v1.3.1-Lightweight.exe) |
+| **Portable** *(Recommended)* | ~64 MB | None | Extract and run `SoGs.exe` directly. No installer or runtime needed. | [**Download (.zip)**](https://github.com/MEHMETKAAN/SoGs/releases/latest/download/SoGs-v1.3.2-Portable.zip) |
+| **Lightweight** | ~25 MB | [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0) | Smallest single executable if .NET 8 is already installed. | [**Download (.exe)**](https://github.com/MEHMETKAAN/SoGs/releases/latest/download/SoGs-v1.3.2-Lightweight.exe) |
 
 > [!NOTE]
 > **Windows SmartScreen notice:** SoG's is not code-signed yet *(SignPath Foundation open-source code signing application under review)*. If Windows shows *"Windows protected your PC"*, click **More info > Run anyway**. Every release is built from public source via GitHub Actions and ships with `SHA256SUMS` hashes.
@@ -159,7 +159,7 @@ SoG's collects no telemetry, analytics, or personal data, and never contacts thi
 
 | Endpoint | Purpose | Data Sent |
 | :--- | :--- | :--- |
-| `api.github.com/repos/MEHMETKAAN/SoGs/releases/latest` | Check for new releases and download `SHA256SUMS`-verified updates | App version header only (`SoGs/1.3.1`) |
+| `api.github.com/repos/MEHMETKAAN/SoGs/releases/latest` | Check for new releases and download `SHA256SUMS`-verified updates | App version header only (`SoGs/1.3.2`) |
 | `raw.githubusercontent.com/MEHMETKAAN/SoGs/main/devices.json` | Silently sync newly added devices | None |
 | `raw.githubusercontent.com/MEHMETKAAN/SoGs/main/locales.json` & `themes.json` | Silently sync community translations and color themes | None |
 

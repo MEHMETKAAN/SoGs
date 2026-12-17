@@ -54,7 +54,7 @@ public sealed partial class DualSenseProvider : IStandaloneProvider
             bool isUsb = pad.InputLen == UsbReportLen;
             string? mac = isUsb
                 ? ExtractMacFromFeature09(readFeature(pad, PairingMacFeatureReportId))
-                : (ExtractMacFromBtPath(pad.Path) ?? ExtractMacFromFeature09(readFeature(pad, PairingMacFeatureReportId)));
+                : (ExtractMacFromBtPath(pad.Path) ?? (allowBtWake ? ExtractMacFromFeature09(readFeature(pad, PairingMacFeatureReportId)) : null));
 
             string canonicalKey = BuildCanonicalKey(mac ?? pad.Path);
             if (isHidden is not null && isHidden(canonicalKey))
@@ -92,7 +92,7 @@ public sealed partial class DualSenseProvider : IStandaloneProvider
                 ProviderName: Name,
                 Kind: DeviceKind.Controller,
                 Reading: reading,
-                IsConnected: true,
+                IsConnected: reading.Kind != ReadingKind.NoData,
                 TransportPriority: isUsb ? 30 : 15));
         }
 

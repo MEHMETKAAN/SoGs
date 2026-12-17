@@ -69,7 +69,7 @@ public sealed class BluetoothProvider : IStandaloneProvider
         if (lower.Contains("aerox 5"))
             return (SteelSeriesProvider.Aerox5CanonicalKey, "Aerox 5 Wireless");
 
-        if ((lower.Contains("dualsense") || lower.Contains("wireless controller")) && !string.IsNullOrEmpty(d.RawAddress))
+        if ((lower.Contains("dualsense") || lower == "wireless controller") && !string.IsNullOrEmpty(d.RawAddress))
             return (DualSenseProvider.BuildCanonicalKey(d.RawAddress), null);
 
         return ($"bt:{d.AddressHash}", null);

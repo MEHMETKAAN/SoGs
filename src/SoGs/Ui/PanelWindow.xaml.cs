@@ -27,14 +27,19 @@ public partial class PanelWindow : Window
     private BlurUnderlay? _blur;
     private IntPtr _hwnd;
     private bool _suppressDeactivate;
+    private bool _hasOpenPopup;
+    private bool _cardsDirty = true;
     private bool _peekMode;
     private bool _tourMode;
     private string? _tourHighlight;
     private bool _isClosing;
     private int _animSeq;
+    private long _lastDeactivateHideTick;
+    private MonitorArea? _activeMonitor;
     private Rect _activeWorkArea = SystemParameters.WorkArea;
     private HashSet<string> _renderedKeys = new(StringComparer.OrdinalIgnoreCase);
     private readonly DispatcherTimer _peekTimer = new() { Interval = TimeSpan.FromSeconds(4.8) };
+    private readonly Action _onThemeChanged;
 
     public IntPtr WindowHandle => _hwnd;
 
@@ -95,20 +100,20 @@ public partial class PanelWindow : Window
         };
         DpiChanged += (_, _) =>
         {
+            SyncChrome();
             if (IsVisible && !_isClosing)
             {
-                var dpiNow = VisualTreeHelper.GetDpi(this);
-                _activeWorkArea = _tourMode
-                    ? SystemParameters.WorkArea
-                    : PlacementMath.GetWorkAreaForCursor(dpiNow.DpiScaleX, dpiNow.DpiScaleY);
+                ApplyMonitorConstraints();
                 PositionBottomRight();
-                SyncChrome();
             }
         };
         Deactivated += (_, _) =>
         {
             if (!_suppressDeactivate && !_tourMode && !_peekMode && IsVisible && !_isClosing)
+            {
+                _lastDeactivateHideTick = Environment.TickCount64;
                 HideFlyout();
+            }
         };
         PreviewKeyDown += (_, e) =>
         {
@@ -118,7 +123,17 @@ public partial class PanelWindow : Window
                 e.Handled = true;
             }
         };
-        ThemeEngine.Changed += () => Dispatcher.Invoke(RefreshVisuals);
+        _onThemeChanged = () =>
+        {
+            if (Dispatcher.HasShutdownStarted) return;
+            Dispatcher.BeginInvoke(RefreshVisuals);
+        };
+        ThemeEngine.Changed += _onThemeChanged;
+        Closed += (_, _) =>
+        {
+            ThemeEngine.Changed -= _onThemeChanged;
+            _peekTimer.Stop();
+        };
 
         RefreshVisuals();
     }
@@ -201,15 +216,18 @@ public partial class PanelWindow : Window
         _animSeq++;
         _isClosing = false;
         _peekMode = peekNoActivate;
+        _hasOpenPopup = false;
         _peekTimer.Stop();
 
-        RefreshVisuals();
-        RenderCards();
-        UpdateLayout();
         var dpiInit = VisualTreeHelper.GetDpi(this);
-        _activeWorkArea = _tourMode
-            ? SystemParameters.WorkArea
-            : PlacementMath.GetWorkAreaForCursor(dpiInit.DpiScaleX, dpiInit.DpiScaleY);
+        _activeMonitor = _tourMode
+            ? PlacementMath.SelectSavedOrPrimary(PlacementMath.GetCurrentMonitors(dpiInit.DpiScaleX, dpiInit.DpiScaleY), null)
+            : PlacementMath.GetMonitorForCursor(dpiInit.DpiScaleX, dpiInit.DpiScaleY);
+        _activeWorkArea = _activeMonitor.WorkAreaDips;
+        ApplyMonitorConstraints();
+
+        RefreshVisuals(forceRender: true);
+        UpdateLayout();
         PositionBottomRight();
 
         BeginAnimation(OpacityProperty, null);
@@ -232,6 +250,8 @@ public partial class PanelWindow : Window
         else
             NativeWindow.EnsureTopMostNoActivate(this);
 
+        // Re-apply physical pixel placement after Show() so PerMonitorV2 DPI switch settles accurately.
+        UpdateLayout();
         PositionBottomRight();
         NativeWindow.ApplyDwmChrome(this, ThemeEngine.IsDark, ThemeEngine.CurrentSurface);
 
@@ -262,6 +282,7 @@ public partial class PanelWindow : Window
     public void HideFlyout()
     {
         _suppressDeactivate = false;
+        _hasOpenPopup = false;
         _peekTimer.Stop();
         if (!IsVisible || _isClosing) return;
 
@@ -287,10 +308,18 @@ public partial class PanelWindow : Window
             _peekMode = false;
             _blur?.HideImmediate();
             Hide();
+            // Clear HoldEnd clocks before resetting local properties so next reveal never inherits Opacity=0.
+            BeginAnimation(OpacityProperty, null);
+            ShellTranslate.BeginAnimation(TranslateTransform.YProperty, null);
+            ShellScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            ShellScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
             Opacity = 1;
             ShellTranslate.Y = 0;
             ShellScale.ScaleX = 1;
             ShellScale.ScaleY = 1;
+            // Release any forever charging shimmer animations while panel is hidden.
+            CardsHost.Children.Clear();
+            _cardsDirty = true;
         };
 
         BeginAnimation(OpacityProperty, fadeOut);
@@ -301,8 +330,16 @@ public partial class PanelWindow : Window
 
     public void ToggleFlyout()
     {
-        if (IsVisible && !_isClosing) HideFlyout();
-        else ShowFlyout();
+        if (IsVisible && !_isClosing)
+        {
+            HideFlyout();
+            return;
+        }
+        // Prevent tray icon left-click bounce: Deactivated closes the open panel on mouse-down,
+        // then NotifyIcon.MouseClick fires ToggleFlyout() on mouse-up ~80-180ms later.
+        if (Environment.TickCount64 - _lastDeactivateHideTick < 260)
+            return;
+        ShowFlyout();
     }
 
     public void ToggleFromHotkey(FullscreenKind fs)
@@ -326,7 +363,9 @@ public partial class PanelWindow : Window
         }
     }
 
-    public void RefreshVisuals()
+    public void RefreshVisuals() => RefreshVisuals(forceRender: false);
+
+    private void RefreshVisuals(bool forceRender)
     {
         LogoSlot.Content = Logos.Create(_settings.Logo, 20, ThemeEngine.AccentColor);
         RefreshBtn.ToolTip = L.T("tooltip.refresh");
@@ -342,7 +381,7 @@ public partial class PanelWindow : Window
         }
         SyncChrome();
         ApplyTourHighlightChrome();
-        RenderCards();
+        RenderCards(forceRender);
     }
 
     private void ApplyTourHighlightChrome()
@@ -381,13 +420,28 @@ public partial class PanelWindow : Window
         _blur?.Update(16.0 * dpi, ThemeEngine.BlurActive ? 1.0 : 0.0);
     }
 
+    private void ApplyMonitorConstraints()
+    {
+        double availH = (_activeWorkArea.Height > 120) ? _activeWorkArea.Height : SystemParameters.WorkArea.Height;
+        double maxWinH = Math.Min(620, Math.Max(300, availH - 24));
+        MaxHeight = maxWinH;
+        CardsScroll.MaxHeight = Math.Max(150, maxWinH - 138);
+    }
+
     private void PositionBottomRight()
     {
+        double h = ActualHeight > 20 ? ActualHeight : 320;
+        double w = ActualWidth > 20 ? ActualWidth : Width;
+        if (_hwnd != IntPtr.Zero && _activeMonitor?.WorkAreaPx is Rect waPx && waPx.Width > 50 && waPx.Height > 50)
+        {
+            var (xPx, yPx) = PlacementMath.PlaceFlyoutPx(waPx, w, h, _activeMonitor.DpiScaleX, _activeMonitor.DpiScaleY, dipMargin: 12);
+            NativeWindow.MoveWindowPx(_hwnd, xPx, yPx);
+            return;
+        }
+
         var wa = (_activeWorkArea.Width > 50 && _activeWorkArea.Height > 50)
             ? _activeWorkArea
             : SystemParameters.WorkArea;
-        double h = ActualHeight > 20 ? ActualHeight : 320;
-        double w = ActualWidth > 20 ? ActualWidth : Width;
         var pt = PlacementMath.PlaceFlyout(wa, w, h, margin: 12);
         Left = pt.X;
         Top = pt.Y;
@@ -410,12 +464,22 @@ public partial class PanelWindow : Window
         return L.F("panel.lowSummary", names, L.FormatPercent(threshold));
     }
 
-    private void RenderCards()
+    private void RenderCards(bool force = false)
     {
-        // Avoid wiping an active inline rename TextBox mid-typing during a background refresh.
-        if (Keyboard.FocusedElement is TextBox tb && tb.IsDescendantOf(CardsHost))
+        // Skip visual tree rebuilds (and infinite 60 FPS charging shimmer animations) while panel is hidden.
+        if (!force && !IsVisible && !_tourMode)
+        {
+            _cardsDirty = true;
             return;
+        }
+        // Avoid tearing down an open ComboBox/ContextMenu or an active inline rename TextBox mid-interaction.
+        if (!force && (_hasOpenPopup || (Keyboard.FocusedElement is TextBox tb && tb.IsDescendantOf(CardsHost))))
+        {
+            _cardsDirty = true;
+            return;
+        }
 
+        _cardsDirty = false;
         _suppressDeactivate = false;
         CardsHost.Children.Clear();
 
@@ -769,27 +833,33 @@ public partial class PanelWindow : Window
         Grid.SetColumn(tile, 0);
         headerArea.Children.Add(tile);
 
-        // Name + Meta row
+        // Name + Meta row (use Grid instead of horizontal StackPanel so TextTrimming actually truncates)
         var infoStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
+        var titleRow = new Grid();
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         if (d.IsPinned)
         {
-            titleRow.Children.Add(new TextBlock
+            var star = new TextBlock
             {
                 Text = "★ ",
                 FontSize = 11.5,
                 Foreground = (Brush)FindResource("Accent.Text"),
                 VerticalAlignment = VerticalAlignment.Center,
-            });
+            };
+            Grid.SetColumn(star, 0);
+            titleRow.Children.Add(star);
         }
-        titleRow.Children.Add(new TextBlock
+        var nameBlock = new TextBlock
         {
             Text = d.DisplayName,
             FontSize = 13.5,
             FontWeight = FontWeights.Medium,
             TextTrimming = TextTrimming.CharacterEllipsis,
             Foreground = (Brush)FindResource("Text.Primary"),
-        });
+        };
+        Grid.SetColumn(nameBlock, 1);
+        titleRow.Children.Add(nameBlock);
         infoStack.Children.Add(titleRow);
 
         var samples = history.GetLast24Hours(d.CanonicalKey, now);
@@ -934,8 +1004,13 @@ public partial class PanelWindow : Window
         {
             Style = (Style)FindResource("FluentContextMenu"),
         };
-        menu.Opened += (_, _) => _suppressDeactivate = true;
-        menu.Closed += (_, _) => _suppressDeactivate = false;
+        menu.Opened += (_, _) => { _suppressDeactivate = true; _hasOpenPopup = true; };
+        menu.Closed += (_, _) =>
+        {
+            _suppressDeactivate = false;
+            _hasOpenPopup = false;
+            if (_cardsDirty && IsVisible) Dispatcher.BeginInvoke(() => RenderCards());
+        };
 
         var itemStyle = (Style)FindResource("FluentMenuItem");
 
@@ -1199,19 +1274,25 @@ public partial class PanelWindow : Window
         renameGrid.Children.Add(saveNameBtn);
         container.Children.Add(renameGrid);
 
-        // Quick Actions Row: Threshold selector + Pin + Hide
-        var actionsRow = new DockPanel { LastChildFill = false };
+        // Quick Actions Row: WrapPanel prevents collisions across all 7 languages (TR/DE/ES/FR/PT/RU/EN).
+        var actionsRow = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
 
         var thresholdCombo = new ComboBox
         {
             FontSize = 12,
-            MinWidth = 122,
+            MinWidth = 118,
+            Margin = new Thickness(0, 0, 6, 4),
             VerticalAlignment = VerticalAlignment.Center,
             ToolTip = L.T("panel.lowAlertLabel"),
             Style = (Style)FindResource("FluentComboBox"),
         };
-        thresholdCombo.DropDownOpened += (_, _) => _suppressDeactivate = true;
-        thresholdCombo.DropDownClosed += (_, _) => _suppressDeactivate = false;
+        thresholdCombo.DropDownOpened += (_, _) => { _suppressDeactivate = true; _hasOpenPopup = true; };
+        thresholdCombo.DropDownClosed += (_, _) =>
+        {
+            _suppressDeactivate = false;
+            _hasOpenPopup = false;
+            if (_cardsDirty && IsVisible) Dispatcher.BeginInvoke(() => RenderCards());
+        };
 
         var choices = new (int? Val, string Label)[]
         {
@@ -1240,27 +1321,13 @@ public partial class PanelWindow : Window
             _settings.Save();
             DeviceSettingsChanged?.Invoke();
         };
-        DockPanel.SetDock(thresholdCombo, Dock.Left);
         actionsRow.Children.Add(thresholdCombo);
-
-        var hideBtn = new Button
-        {
-            Content = L.T("action.hide"),
-            Style = (Style)FindResource("SmallActionBtn"),
-            Margin = new Thickness(6, 0, 0, 0),
-        };
-        hideBtn.Click += (_, _) =>
-        {
-            _expandedKey = null;
-            DeviceHidden?.Invoke(d.CanonicalKey);
-        };
-        DockPanel.SetDock(hideBtn, Dock.Right);
-        actionsRow.Children.Add(hideBtn);
 
         var pinBtn = new Button
         {
             Content = d.IsPinned ? L.T("action.unpin") : L.T("action.pin"),
             Style = (Style)FindResource("SmallActionBtn"),
+            Margin = new Thickness(0, 0, 6, 4),
         };
         pinBtn.Click += (_, _) =>
         {
@@ -1269,8 +1336,20 @@ public partial class PanelWindow : Window
             _settings.Save();
             DeviceSettingsChanged?.Invoke();
         };
-        DockPanel.SetDock(pinBtn, Dock.Right);
         actionsRow.Children.Add(pinBtn);
+
+        var hideBtn = new Button
+        {
+            Content = L.T("action.hide"),
+            Style = (Style)FindResource("SmallActionBtn"),
+            Margin = new Thickness(0, 0, 0, 4),
+        };
+        hideBtn.Click += (_, _) =>
+        {
+            _expandedKey = null;
+            DeviceHidden?.Invoke(d.CanonicalKey);
+        };
+        actionsRow.Children.Add(hideBtn);
 
         container.Children.Add(actionsRow);
         return container;
@@ -1278,12 +1357,15 @@ public partial class PanelWindow : Window
 
     private DeviceOverride GetOrCreateOverride(string canonicalKey)
     {
-        if (!_settings.Devices.TryGetValue(canonicalKey, out var ov) || ov is null)
+        lock (_settings.SyncLock)
         {
-            ov = new DeviceOverride();
-            _settings.Devices[canonicalKey] = ov;
+            if (!_settings.Devices.TryGetValue(canonicalKey, out var ov) || ov is null)
+            {
+                ov = new DeviceOverride();
+                _settings.Devices[canonicalKey] = ov;
+            }
+            return ov;
         }
-        return ov;
     }
 
     private void OnRefreshClick(object sender, RoutedEventArgs e)

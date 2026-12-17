@@ -40,15 +40,29 @@ public sealed class SteelSeriesProvider : IStandaloneProvider
     public IEnumerable<DeviceReading> Discover(ProviderReadContext context) =>
         Discover(
             context.Collections,
-            (c, req, timeout) => HidGate.Ask(c, req, timeout, r =>
-            {
-                var n = HidGate.Normalize(req, r);
-                return n.Length >= 2 && (req.Length < 2 || n[0] == req[1] || req[0] != 0x00);
-            }),
+            (c, req, timeout) => HidGate.Ask(c, req, timeout, r => MatchesRequestReply(req, r)),
             context.NowUtc,
             context.IsHidden,
             retryPauseMs: RetryDelaysMs,
             allowActiveQuery: context.Settings.IsVendorAllowed(VendorHex));
+
+    internal static bool MatchesRequestReply(byte[] req, byte[] rawReply)
+    {
+        var n = HidGate.Normalize(req, rawReply);
+        if (n.Length < 2) return false;
+        if (req.Length >= 3 && req[0] == 0x00 && req[1] == 0xAA)
+        {
+            // Rival 3 / Rival 650 replies either [percent, _, charging] or [0xAA, percent, _, charging].
+            return (n.Length >= 3 && n[0] <= 100) || (n.Length >= 4 && n[0] == 0xAA && n[1] <= 100);
+        }
+        if (req.Length >= 2 && req[0] != 0x00)
+        {
+            // Numbered reports (0x06 0xB0 / 0x06 0x12 / 0x06 0x18): strictly match report ID AND command byte
+            // so unrelated SteelSeries GG audio/sidetone/RGB packets are never misparsed as battery %.
+            return n[0] == req[0] && n[1] == req[1];
+        }
+        return req.Length < 2 || n[0] == req[1];
+    }
 
     internal IEnumerable<DeviceReading> Discover(
         IReadOnlyList<HidCollection> collections,
@@ -129,24 +143,24 @@ public sealed class SteelSeriesProvider : IStandaloneProvider
     {
         byte[] request = ResolveRequest(spec.Protocol);
         string miToken = $"&mi_{spec.InterfaceIndex:D2}";
-        var target = cols.FirstOrDefault(c =>
+        var candidates = cols.Where(c =>
             HidGate.IsVendor(c)
             && c.OutputLen >= request.Length
             && c.InputLen > 0
             && (spec.UsagePage == 0 || c.UsagePage == spec.UsagePage)
-            && c.Path.Contains(miToken, StringComparison.OrdinalIgnoreCase));
+            && c.Path.Contains(miToken, StringComparison.OrdinalIgnoreCase)).ToList();
 
         // Some single-interface receivers (InterfaceIndex == 0) omit &mi_00 in their HID device path.
-        if (target is null && spec.InterfaceIndex == 0)
+        if (candidates.Count == 0 && spec.InterfaceIndex == 0)
         {
-            target = cols.FirstOrDefault(c =>
+            candidates = cols.Where(c =>
                 HidGate.IsVendor(c)
                 && c.OutputLen >= request.Length
                 && c.InputLen > 0
-                && (spec.UsagePage == 0 || c.UsagePage == spec.UsagePage));
+                && (spec.UsagePage == 0 || c.UsagePage == spec.UsagePage)).ToList();
         }
 
-        if (target is null)
+        if (candidates.Count == 0)
         {
             if (spec.WiredFallback)
                 return BatteryReading.WiredConnected(nowUtc, isCharging: true);
@@ -154,12 +168,16 @@ public sealed class SteelSeriesProvider : IStandaloneProvider
         }
 
         byte[]? rawReply = null;
-        for (int attempt = 0; attempt < AskTimeouts.Length; attempt++)
+        foreach (var target in candidates)
         {
-            rawReply = asker(target, request, AskTimeouts[attempt]);
+            for (int attempt = 0; attempt < AskTimeouts.Length; attempt++)
+            {
+                rawReply = asker(target, request, AskTimeouts[attempt]);
+                if (rawReply is not null && rawReply.Length >= 2) break;
+                if (attempt < retryPauseMs.Length && retryPauseMs[attempt] > 0)
+                    Thread.Sleep(retryPauseMs[attempt]);
+            }
             if (rawReply is not null && rawReply.Length >= 2) break;
-            if (attempt < retryPauseMs.Length && retryPauseMs[attempt] > 0)
-                Thread.Sleep(retryPauseMs[attempt]);
         }
 
         if (rawReply is null || rawReply.Length < 2)
@@ -246,7 +264,8 @@ public sealed class SteelSeriesProvider : IStandaloneProvider
 
     internal static BatteryReading? ParseArctis7(byte[] d, ConnectionKind conn, DateTime nowUtc)
     {
-        if (d.Length < 3 || d[2] > 100) return null;
+        // Arctis 7 / Pro Wireless reports 0 when the headset is turned off while the transmitter remains plugged in.
+        if (d.Length < 3 || d[2] == 0 || d[2] > 100) return null;
         return BatteryReading.FromPercent(d[2], false, conn, nowUtc);
     }
 
@@ -263,6 +282,8 @@ public sealed class SteelSeriesProvider : IStandaloneProvider
 
     internal static BatteryReading? ParseRival(byte[] d, ConnectionKind conn, DateTime nowUtc)
     {
+        if (d.Length >= 4 && d[0] == 0xAA && d[1] <= 100)
+            return BatteryReading.FromPercent(d[1], d[3] != 0, conn, nowUtc);
         if (d.Length < 3 || d[0] > 100) return null;
         return BatteryReading.FromPercent(d[0], d[2] != 0, conn, nowUtc);
     }

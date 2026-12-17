@@ -69,7 +69,7 @@ public static class L
 
     public static int CatalogVersion => Current.CatalogVersion;
     public static IReadOnlyList<LocaleEntry> AvailableLanguages => Current.Languages;
-    public static string CurrentLanguage => _active;
+    public static string CurrentLanguage { get { lock (SyncLock) return _active; } }
 
     public static event Action<LocaleCatalogData>? Reloaded;
 
@@ -77,27 +77,21 @@ public static class L
 
     public static void SetLanguage(string? code)
     {
-        _requestedSetting = string.IsNullOrWhiteSpace(code) ? "auto" : code.Trim().ToLowerInvariant();
-        _active = Resolve(_requestedSetting);
+        lock (SyncLock)
+        {
+            var catalog = _current ??= LoadEffectiveLocked();
+            _requestedSetting = string.IsNullOrWhiteSpace(code) ? "auto" : code.Trim().ToLowerInvariant();
+            _active = ResolveLocked(catalog, _requestedSetting);
+        }
     }
 
     public static string Resolve(string? code)
     {
-        var catalog = Current;
-        if (!string.IsNullOrWhiteSpace(code) && !string.Equals(code, "auto", StringComparison.OrdinalIgnoreCase))
+        lock (SyncLock)
         {
-            string norm = code.Trim().ToLowerInvariant();
-            if (catalog.LanguagesByCode.TryGetValue(norm, out var explicitEntry))
-                return explicitEntry.Code;
+            var catalog = _current ??= LoadEffectiveLocked();
+            return ResolveLocked(catalog, code);
         }
-
-        string osCode = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
-        if (catalog.LanguagesByCode.TryGetValue(osCode, out var osEntry))
-            return osEntry.Code;
-
-        if (catalog.LanguagesByCode.ContainsKey("en")) return "en";
-        if (catalog.LanguagesByCode.ContainsKey("tr")) return "tr";
-        return catalog.Languages.Count > 0 ? catalog.Languages[0].Code : "en";
     }
 
     public static bool ReloadFromDisk(string? cacheFilePath = null)
@@ -126,6 +120,9 @@ public static class L
             if (catalog.LanguagesByCode.TryGetValue(norm, out var explicitEntry))
                 return explicitEntry.Code;
         }
+        string fullCulture = CultureInfo.CurrentUICulture.Name.ToLowerInvariant();
+        if (!string.IsNullOrWhiteSpace(fullCulture) && catalog.LanguagesByCode.TryGetValue(fullCulture, out var fullEntry))
+            return fullEntry.Code;
         string osCode = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
         if (catalog.LanguagesByCode.TryGetValue(osCode, out var osEntry))
             return osEntry.Code;
@@ -340,10 +337,10 @@ public static class L
         {
             if (File.Exists(path))
             {
-                string json = File.ReadAllText(path);
+                string json = AppPaths.ReadAllTextWithRetry(path);
                 if (TryParseAndValidate(json, out var cached, out _)
                     && cached is not null
-                    && cached.CatalogVersion >= bundled.CatalogVersion)
+                    && cached.CatalogVersion > bundled.CatalogVersion)
                 {
                     return MergeOverBundled(bundled, cached);
                 }

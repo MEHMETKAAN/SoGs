@@ -137,6 +137,14 @@ public static class Autostart
                 if (string.IsNullOrWhiteSpace(rawPath)) return;
                 string fullPath = Path.GetFullPath(rawPath);
 
+                // Refuse to point HKCU\Run at an ephemeral %TEMP% path (e.g. launched directly inside Portable.zip)
+                // because Windows/WinRAR deletes %TEMP% extractions on exit/reboot, leaving a silently dead autostart.
+                if (IsInsideTempDirectory(fullPath))
+                {
+                    Log.Write("Autostart skipped: SoG's is running from a temporary directory; extract SoGs.exe to a permanent folder first.");
+                    return;
+                }
+
                 store.WriteRunValue(valueName, $"\"{fullPath}\"");
 
                 // Clear any Windows Task Manager disable flag (0x03) in StartupApproved\Run so Windows actually runs it.
@@ -148,8 +156,6 @@ public static class Autostart
 
                 if (IsRunningElevated())
                     Log.Write("Autostart note: SoG's is currently running as Administrator; Windows UAC blocks elevated apps from launching via HKCU\\Run at logon.");
-                if (IsInsideTempDirectory(fullPath))
-                    Log.Write("Autostart note: SoG's is running from a temporary directory; extract SoGs.exe to a permanent folder for reliable startup.");
             }
             else
             {
@@ -202,9 +208,8 @@ public static class Autostart
             if (string.Equals(regFull, currentFull, StringComparison.OrdinalIgnoreCase))
                 return false;
 
-            // Don't replace a working permanent autostart path with an ephemeral %TEMP% path (e.g. opened inside a .zip).
-            bool oldExists = (fileExists ?? File.Exists)(regPath);
-            if (IsInsideTempDirectory(currentFull) && oldExists)
+            // Never point HKCU\Run at an ephemeral %TEMP% path (e.g. opened directly inside a .zip preview).
+            if (IsInsideTempDirectory(currentFull))
                 return false;
 
             store.WriteRunValue(valueName, $"\"{currentFull}\"");

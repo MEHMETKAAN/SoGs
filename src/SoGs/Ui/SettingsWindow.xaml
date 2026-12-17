@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="clr-namespace:SoGs.Ui"
         Title="SoG's — Ayarlar"
-        Width="770" Height="600" MinWidth="690" MinHeight="520"
+        Width="770" Height="600" MinWidth="640" MinHeight="440"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None" AllowsTransparency="True" ResizeMode="CanMinimize"
         ShowInTaskbar="True" Background="Transparent"
@@ -283,8 +283,10 @@
 
                                     <DockPanel>
                                         <CheckBox x:Name="ChkAutostart" DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Click="OnAutostartToggled" />
-                                        <TextBlock x:Name="LblStartup" Text="Windows açılışında otomatik başlat" VerticalAlignment="Center" Foreground="{DynamicResource Text.Secondary}" />
+                                        <TextBlock x:Name="LblStartup" Text="Windows açılışında otomatik başlat" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Text.Secondary}" />
                                     </DockPanel>
+                                    <TextBlock x:Name="AutostartHintText" FontSize="11.5" Foreground="{DynamicResource Level.Alert}"
+                                               TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed" />
                                 </StackPanel>
                             </Border>
 
@@ -365,7 +367,7 @@
 
                                     <TextBlock x:Name="LblNotifyPlace" Text="Bağlanma ve bağlantının kesilmesi" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource Text.Primary}" />
                                     <TextBlock x:Name="LblNotifyPlaceDesc" Text="Bağlanırken veya bağlantı kesilirken cihaz ve pil bilgisi" FontSize="11.5"
-                                               Foreground="{DynamicResource Text.Tertiary}" Margin="0,1,0,8" />
+                                               Foreground="{DynamicResource Text.Tertiary}" TextWrapping="Wrap" Margin="0,1,0,8" />
                                     <Border CornerRadius="9" Padding="3" Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1" Margin="0,0,0,14">
                                         <UniformGrid Columns="3">
                                             <RadioButton x:Name="NotifyWidget" Style="{StaticResource SegBtn}" GroupName="NotifyGrp" Click="OnNotifyPlaceClicked" />
@@ -417,7 +419,7 @@
                                         <TextBlock x:Name="LblLowThreshold" Text="Düşük pil uyarı eşiği" FontSize="12.5" Foreground="{DynamicResource Text.Primary}" />
                                         <TextBlock x:Name="LowThresholdText" Text="%20" DockPanel.Dock="Right" HorizontalAlignment="Right" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Accent.Text}" />
                                     </DockPanel>
-                                    <TextBlock x:Name="LblLowThresholdDesc" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" Margin="0,0,0,6" />
+                                    <TextBlock x:Name="LblLowThresholdDesc" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" TextWrapping="Wrap" Margin="0,0,0,6" />
                                     <Slider x:Name="LowThresholdSlider" Minimum="5" Maximum="50" Value="20" IsSnapToTickEnabled="True" TickFrequency="1"
                                             ValueChanged="OnThresholdChanged" />
                                 </StackPanel>
@@ -431,29 +433,29 @@
                                         <CheckBox x:Name="ChkWidgetEnabled" DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Click="OnGeneralOptionChanged" />
                                         <StackPanel Margin="0,0,12,0">
                                             <TextBlock x:Name="LblWidgetEnable" Text="Kenar widget'ını göster" Foreground="{DynamicResource Text.Primary}" />
-                                            <TextBlock x:Name="LblWidgetEnableDesc" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" Margin="0,1,0,0" />
+                                            <TextBlock x:Name="LblWidgetEnableDesc" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" TextWrapping="Wrap" Margin="0,1,0,0" />
                                         </StackPanel>
                                     </DockPanel>
 
                                     <DockPanel Margin="0,0,0,10">
-                                        <Border DockPanel.Dock="Right" Width="136" CornerRadius="9" Padding="3" Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1">
+                                        <Border DockPanel.Dock="Right" MinWidth="156" CornerRadius="9" Padding="3" Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1">
                                             <UniformGrid Columns="2">
-                                                <RadioButton x:Name="SideLeft" Style="{StaticResource SegBtn}" Padding="8,4" GroupName="SideGrp" Checked="OnGeneralOptionChanged" />
-                                                <RadioButton x:Name="SideRight" Style="{StaticResource SegBtn}" Padding="8,4" GroupName="SideGrp" Checked="OnGeneralOptionChanged" />
+                                                <RadioButton x:Name="SideLeft" Style="{StaticResource SegBtn}" Padding="10,4" GroupName="SideGrp" Checked="OnGeneralOptionChanged" />
+                                                <RadioButton x:Name="SideRight" Style="{StaticResource SegBtn}" Padding="10,4" GroupName="SideGrp" Checked="OnGeneralOptionChanged" />
                                             </UniformGrid>
                                         </Border>
-                                        <TextBlock x:Name="LblWidgetSide" Text="Ekran kenarı" VerticalAlignment="Center" Foreground="{DynamicResource Text.Secondary}" />
+                                        <TextBlock x:Name="LblWidgetSide" Text="Ekran kenarı" VerticalAlignment="Center" Margin="0,0,12,0" Foreground="{DynamicResource Text.Secondary}" />
                                     </DockPanel>
 
-                                    <DockPanel Margin="0,0,0,12">
-                                        <Border DockPanel.Dock="Right" Width="216" CornerRadius="9" Padding="3" Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1">
+                                    <StackPanel Margin="0,0,0,12">
+                                        <TextBlock x:Name="LblWidgetVisibility" Text="Görünürlük" Margin="0,0,0,6" Foreground="{DynamicResource Text.Secondary}" />
+                                        <Border CornerRadius="9" Padding="3" Background="{DynamicResource Badge.Fill}" BorderBrush="{DynamicResource Badge.Stroke}" BorderThickness="1">
                                             <UniformGrid Columns="2">
-                                                <RadioButton x:Name="VisAlways" Style="{StaticResource SegBtn}" Padding="8,4" GroupName="VisGrp" Checked="OnGeneralOptionChanged" />
-                                                <RadioButton x:Name="VisAutoHide" Style="{StaticResource SegBtn}" Padding="8,4" GroupName="VisGrp" Checked="OnGeneralOptionChanged" />
+                                                <RadioButton x:Name="VisAlways" Style="{StaticResource SegBtn}" Padding="10,5" GroupName="VisGrp" Checked="OnGeneralOptionChanged" />
+                                                <RadioButton x:Name="VisAutoHide" Style="{StaticResource SegBtn}" Padding="10,5" GroupName="VisGrp" Checked="OnGeneralOptionChanged" />
                                             </UniformGrid>
                                         </Border>
-                                        <TextBlock x:Name="LblWidgetVisibility" Text="Görünürlük" VerticalAlignment="Center" Foreground="{DynamicResource Text.Secondary}" />
-                                    </DockPanel>
+                                    </StackPanel>
 
                                     <!-- Handle Color Picker (active when Auto-hide is selected) -->
                                     <StackPanel x:Name="HandleColorSection">
@@ -526,7 +528,7 @@
                                                   Data="M12,3 L12,15 M7,10 L12,15 L17,10 M4,19 L20,19" />
                                             <StackPanel>
                                                 <TextBlock x:Name="LblReportDevice" Text="Cihaz bildir" FontWeight="Medium" Foreground="{DynamicResource Text.Primary}" />
-                                                <TextBlock x:Name="LblReportDeviceDesc" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" Margin="0,1,0,0" />
+                                                <TextBlock x:Name="LblReportDeviceDesc" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" TextWrapping="Wrap" Margin="0,1,0,0" />
                                             </StackPanel>
                                         </DockPanel>
                                     </Button>
@@ -539,7 +541,7 @@
                                                   Data="M3,6 C3,5 3.8,4 4.8,4 L9.5,4 L11.5,6.5 L19.2,6.5 C20.2,6.5 21,7.3 21,8.3 L21,18.2 C21,19.2 20.2,20 19.2,20 L4.8,20 C3.8,20 3,19.2 3,18.2 Z" />
                                             <StackPanel>
                                                 <TextBlock x:Name="LblOpenDataFolder" Text="Veri klasörünü aç" FontWeight="Medium" Foreground="{DynamicResource Text.Primary}" />
-                                                <TextBlock x:Name="LblOpenDataFolderDesc" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" Margin="0,1,0,0" />
+                                                <TextBlock x:Name="LblOpenDataFolderDesc" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" TextWrapping="Wrap" Margin="0,1,0,0" />
                                             </StackPanel>
                                         </DockPanel>
                                     </Button>
@@ -552,7 +554,7 @@
                                                   Data="M12,2 A10,10 0 1,0 12,22 A10,10 0 1,0 12,2 Z M12,10.5 L12,16.5 M12,7.2 L12,7.4" />
                                             <StackPanel>
                                                 <TextBlock x:Name="LblAboutLicenses" Text="Hakkında ve lisanslar" FontWeight="Medium" Foreground="{DynamicResource Text.Primary}" />
-                                                <TextBlock x:Name="LblAboutLicensesDesc" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" Margin="0,1,0,0" />
+                                                <TextBlock x:Name="LblAboutLicensesDesc" FontSize="11.5" Foreground="{DynamicResource Text.Tertiary}" TextWrapping="Wrap" Margin="0,1,0,0" />
                                             </StackPanel>
                                         </DockPanel>
                                     </Button>

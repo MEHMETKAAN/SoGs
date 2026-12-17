@@ -61,14 +61,31 @@ public static partial class BluetoothPnp
         IntPtr deviceInfoSet, ref SP_DEVINFO_DATA deviceInfoData, ref DEVPROPKEY propertyKey,
         out uint propertyType, byte[]? propertyBuffer, uint propertyBufferSize, out uint requiredSize, uint flags);
 
-    public static List<BluetoothBatteryDevice> Collect() => MergeRawNodes(ScanRaw());
+    private static readonly object ScanCacheLock = new();
+    private static List<RawBtNode>? _cachedRaw;
+    private static long _cachedRawTick;
+
+    public static List<BluetoothBatteryDevice> Collect() => MergeRawNodes(ScanRawCached());
 
     /// <summary>
     /// Returns currently connected Bluetooth devices that do NOT expose Windows' DEVPKEY_Bluetooth_Battery property,
     /// so they can be listed inside the collapsed "Other connected devices" drawer with a clear explanation.
     /// </summary>
     public static List<OtherDeviceInfo> CollectConnectedWithoutBattery() =>
-        ExtractConnectedWithoutBattery(ScanRaw());
+        ExtractConnectedWithoutBattery(ScanRawCached());
+
+    private static List<RawBtNode> ScanRawCached()
+    {
+        lock (ScanCacheLock)
+        {
+            long now = Environment.TickCount64;
+            if (_cachedRaw is not null && (now - _cachedRawTick) < 1500)
+                return _cachedRaw;
+            _cachedRaw = ScanRaw();
+            _cachedRawTick = now;
+            return _cachedRaw;
+        }
+    }
 
     internal static List<OtherDeviceInfo> ExtractConnectedWithoutBattery(IReadOnlyList<RawBtNode> rawNodes)
     {
@@ -121,8 +138,11 @@ public static partial class BluetoothPnp
                 .FirstOrDefault();
             if (withBattery is null) continue;
 
-            var root = group.FirstOrDefault(n => n.IsRoot);
-            bool isConnected = root is not null ? (root.IsConnected || withBattery.IsConnected) : withBattery.IsConnected;
+            var root = group.Where(n => n.IsRoot)
+                            .OrderByDescending(n => n.IsConnected ? 1 : 0)
+                            .FirstOrDefault();
+            // Dual-mode Classic+BLE devices have two root nodes (BTHENUM + BTHLE); if EITHER root or battery child is connected, the device is connected!
+            bool isConnected = group.Any(n => n.IsConnected);
             bool isBle = group.Any(n => n.Enumerator.StartsWith("BTHLE", StringComparison.OrdinalIgnoreCase));
 
             string name = CleanName(root?.Name) ?? CleanName(withBattery.Name) ?? "Bluetooth Device";
@@ -287,7 +307,13 @@ public static partial class BluetoothPnp
     {
         if (string.IsNullOrWhiteSpace(name)) return null;
         string s = name.Trim();
-        foreach (string suffix in new[] { " Hands-Free AG Audio", " Hands-Free AG", " Hands-Free", " Stereo" })
+        foreach (string suffix in new[]
+        {
+            " Hands-Free AG Audio", " Hands-Free AG", " Hands-Free",
+            " Eller Serbest AG Ses", " Eller Serbest AG", " Eller Serbest",
+            " Freisprech-AG-Audio", " Freisprech",
+            " Stereo",
+        })
         {
             if (s.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
                 s = s[..^suffix.Length].Trim();

@@ -14,6 +14,7 @@ public partial class OnboardingWindow : Window
     private readonly Func<Task> _rescanAsync;
     private BlurUnderlay? _blur;
     private int _step = 1;
+    private readonly Action _onThemeChanged;
 
     /// <summary>
     /// Raised as steps change so App can show/hide the interactive sample panel & edge widget with pulsing highlights.
@@ -36,10 +37,34 @@ public partial class OnboardingWindow : Window
         SourceInitialized += (_, _) =>
         {
             _blur = BlurUnderlay.Attach(this);
+            FitToWorkArea();
             SyncChrome();
         };
+        DpiChanged += (_, _) =>
+        {
+            FitToWorkArea();
+            SyncChrome();
+        };
+        _onThemeChanged = () =>
+        {
+            if (Dispatcher.HasShutdownStarted) return;
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (Dispatcher.HasShutdownStarted) return;
+                ApplyLocalizedStrings();
+                SyncChrome();
+                if (_step == 2) RenderLiveDeviceCheck();
+            });
+        };
+        ThemeEngine.Changed += _onThemeChanged;
         Closed += (_, _) =>
         {
+            ThemeEngine.Changed -= _onThemeChanged;
+            if (!_settings.OnboardingCompleted)
+            {
+                _settings.OnboardingCompleted = true;
+                _settings.Save();
+            }
             TourOverlayChanged?.Invoke(false, null);
             _blur?.Sync();
             TourCompleted?.Invoke();
@@ -53,11 +78,34 @@ public partial class OnboardingWindow : Window
         RootScale.ScaleY = 0.96;
         Loaded += (_, _) =>
         {
+            FitToWorkArea();
             var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
             BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(190)) { EasingFunction = ease });
             RootScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.96, 1.0, TimeSpan.FromMilliseconds(210)) { EasingFunction = ease });
             RootScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.96, 1.0, TimeSpan.FromMilliseconds(210)) { EasingFunction = ease });
         };
+    }
+
+    private void FitToWorkArea()
+    {
+        try
+        {
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var wa = PlacementMath.GetMonitorForCursor(dpi.DpiScaleX, dpi.DpiScaleY).WorkAreaDips;
+            if (wa.Height < 200) wa = SystemParameters.WorkArea;
+            Height = Math.Min(458, Math.Max(340, wa.Height - 24));
+        }
+        catch { }
+    }
+
+    public void NotifyDevicesUpdated()
+    {
+        if (Dispatcher.HasShutdownStarted) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_step == 2 && IsLoaded && IsVisible)
+                RenderLiveDeviceCheck();
+        });
     }
 
     private void SyncChrome()
@@ -247,7 +295,9 @@ public partial class OnboardingWindow : Window
         try
         {
             await _rescanAsync();
-            RenderLiveDeviceCheck();
+            // Guard against stale async completion overwriting Step 3/4 button copy if user clicked Next.
+            if (_step == 2 && IsLoaded)
+                RenderLiveDeviceCheck();
         }
         finally
         {
